@@ -13,6 +13,23 @@ export type CurrentUser = {
   roles: UserRole[];
 };
 
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const request = () => fetch(`${API_URL}${path}`, { ...init, credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json", ...init.headers } });
+  let response = await request();
+  if (response.status === 401 && !path.startsWith("/auth/")) {
+    const refreshed = await fetch(`${API_URL}/auth/refresh`, { method: "POST", credentials: "include", cache: "no-store" });
+    if (refreshed.ok) response = await request();
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const message = typeof body === "object" && body !== null && "message" in body
+      ? Array.isArray(body.message) ? body.message.join(" ") : String(body.message)
+      : "The request could not be completed.";
+    throw new Error(message);
+  }
+  return response.json() as Promise<T>;
+}
+
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   let response = await fetch(`${API_URL}/auth/me`, { credentials: "include", cache: "no-store" });
   if (response.status === 401) {

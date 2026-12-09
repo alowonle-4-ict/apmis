@@ -19,9 +19,21 @@
 - [x] Run API permission unit tests and smoke-check API health and Swagger endpoints.
 - [ ] Configure external PostgreSQL and exercise migration and database-backed auth flows.
 
+## Phase 2 — SaaS and institutional management
+
+- [x] Add institution lifecycle states and tenant-scoped organization models.
+- [x] Add subscription plans, subscriptions, starter plan and seat-limit checks.
+- [x] Add SaaS institution registry, plan management, activation and suspension APIs.
+- [x] Add institution administrator invitations with hashed tokens and one-time acceptance.
+- [x] Add tenant-safe faculties, departments, programmes and academic sessions.
+- [x] Add tenant academic settings and a current-session database constraint.
+- [x] Add SaaS and institution configuration screens.
+- [x] Verify Prisma schema, API/web type checks, lint and permission unit tests.
+- [ ] Apply migrations and exercise invitation/subscription flows against PostgreSQL.
+- [ ] Configure email delivery so invitation URLs can be sent automatically.
+
 ## Later phases
 
-- [ ] Institution provisioning, tenant policies and subscription management.
 - [ ] Project/supervisor workflows and document versioning.
 - [ ] Duplicate detection, guidelines and compliance.
 - [ ] Postgraduate fees, invoices and verified payments.

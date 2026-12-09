@@ -13,6 +13,26 @@ enum AccountStatus {
   INVITED
 }
 
+enum InstitutionStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum Qualification {
+  UNDERGRADUATE
+  PGD
+  MSC
+  PHD
+}
+
 enum Role {
   SAAS_SUPER_ADMIN
   INSTITUTION_ADMIN
@@ -33,9 +53,128 @@ model Institution {
   slug      String     @unique
   country   String     @default("NG")
   currency  String     @default("NGN") @db.VarChar(3)
+  status    InstitutionStatus @default(ACTIVE)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   users     UserRole[]
+  settings  InstitutionSettings?
+  subscriptions InstitutionSubscription[]
+  faculties Faculty[]
+  departments Department[]
+  programmes Programme[]
+  academicSessions AcademicSession[]
+  invitations InstitutionInvitation[]
+}
+
+model SubscriptionPlan {
+  id                String   @id @default(uuid()) @db.Uuid
+  code              String   @unique
+  name              String
+  description       String   @default("")
+  monthlyPriceMinor Int      @default(0)
+  currency          String   @default("NGN") @db.VarChar(3)
+  maxUsers          Int      @default(100)
+  maxProjects       Int      @default(500)
+  storageLimitGb    Int      @default(20)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  subscriptions     InstitutionSubscription[]
+
+  @@index([active, name])
+}
+
+model InstitutionSubscription {
+  id            String             @id @default(uuid()) @db.Uuid
+  institutionId String             @db.Uuid
+  planId        String             @db.Uuid
+  status        SubscriptionStatus @default(ACTIVE)
+  startsAt      DateTime           @default(now())
+  endsAt        DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  institution   Institution        @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  plan          SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, status, startsAt])
+  @@index([planId])
+}
+
+model InstitutionSettings {
+  id                           String      @id @default(uuid()) @db.Uuid
+  institutionId                String      @unique @db.Uuid
+  academicYearStartMonth       Int         @default(9)
+  timezone                     String      @default("Africa/Lagos")
+  allowCrossInstitutionComparison Boolean  @default(false)
+  createdAt                    DateTime    @default(now())
+  updatedAt                    DateTime    @updatedAt
+  institution                  Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+}
+
+model Faculty {
+  id            String       @id @default(uuid()) @db.Uuid
+  institutionId String       @db.Uuid
+  name          String
+  code          String       @db.VarChar(32)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  institution   Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  departments   Department[]
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, name])
+  @@unique([id, institutionId])
+  @@index([institutionId, name])
+}
+
+model Department {
+  id            String       @id @default(uuid()) @db.Uuid
+  institutionId String       @db.Uuid
+  facultyId     String       @db.Uuid
+  name          String
+  code          String       @db.VarChar(32)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  institution   Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  faculty       Faculty      @relation(fields: [facultyId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  programmes    Programme[]
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, name])
+  @@unique([id, institutionId])
+  @@index([institutionId, facultyId])
+}
+
+model Programme {
+  id            String        @id @default(uuid()) @db.Uuid
+  institutionId String        @db.Uuid
+  departmentId  String        @db.Uuid
+  name          String
+  code          String        @db.VarChar(32)
+  qualification Qualification @default(UNDERGRADUATE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  institution   Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  department    Department    @relation(fields: [departmentId, institutionId], references: [id, institutionId], onDelete: Cascade)
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, name])
+  @@index([institutionId, departmentId])
+}
+
+model AcademicSession {
+  id            String      @id @default(uuid()) @db.Uuid
+  institutionId String      @db.Uuid
+  name          String
+  startsOn      DateTime    @db.Date
+  endsOn        DateTime    @db.Date
+  isCurrent     Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@unique([institutionId, name])
+  @@index([institutionId, isCurrent])
 }
 
 model User {
@@ -48,6 +187,7 @@ model User {
   updatedAt    DateTime         @updatedAt
   roles        UserRole[]
   sessions     RefreshSession[]
+  sentInvitations InstitutionInvitation[] @relation("InvitationIssuer")
 
   @@index([status])
 }
@@ -78,4 +218,21 @@ model RefreshSession {
 
   @@index([userId, expiresAt])
   @@index([revokedAt])
+}
+
+model InstitutionInvitation {
+  id              String      @id @default(uuid()) @db.Uuid
+  institutionId   String      @db.Uuid
+  invitedByUserId String      @db.Uuid
+  email           String
+  tokenHash       String      @unique
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime    @default(now())
+  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  invitedBy       User        @relation("InvitationIssuer", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, email, acceptedAt])
+  @@index([expiresAt, acceptedAt])
 }
