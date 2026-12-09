@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  esbuild: true
+  prisma: true
+autoInstallPeers: true
+nodeLinker: hoisted
+storeDir: .pnpm-store
+strictPeerDependencies: true

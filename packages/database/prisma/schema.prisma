@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  INVITED
+}
+
+enum Role {
+  SAAS_SUPER_ADMIN
+  INSTITUTION_ADMIN
+  FACULTY_ADMIN
+  HEAD_OF_DEPARTMENT
+  PROGRAMME_COORDINATOR
+  POSTGRADUATE_COORDINATOR
+  PRINCIPAL_SUPERVISOR
+  CO_SUPERVISOR
+  STUDENT
+  INTERNAL_ASSESSOR
+  EXTERNAL_EXAMINER
+}
+
+model Institution {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String     @unique
+  country   String     @default("NG")
+  currency  String     @default("NGN") @db.VarChar(3)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  users     UserRole[]
+}
+
+model User {
+  id           String           @id @default(uuid()) @db.Uuid
+  email        String           @unique
+  fullName     String
+  passwordHash String
+  status       AccountStatus    @default(ACTIVE)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  roles        UserRole[]
+  sessions     RefreshSession[]
+
+  @@index([status])
+}
+
+model UserRole {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @db.Uuid
+  institutionId String?     @db.Uuid
+  role          Role
+  createdAt     DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution   Institution? @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, institutionId, role])
+  @@index([institutionId, role])
+  @@index([userId])
+}
+
+model RefreshSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?   @db.Uuid
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([revokedAt])
+}

@@ -1,0 +1,17 @@
+{
+  "name": "apmis",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "dev": "pnpm --filter @apmis/database db:generate && pnpm --parallel --filter @apmis/web --filter @apmis/api dev",
+    "build": "pnpm --filter @apmis/database db:generate && pnpm --filter @apmis/api build && pnpm --filter @apmis/web build",
+    "lint": "pnpm --parallel --filter @apmis/web --filter @apmis/api lint",
+    "typecheck": "pnpm --filter @apmis/database db:generate && pnpm --parallel --filter @apmis/web --filter @apmis/api typecheck",
+    "test": "pnpm --filter @apmis/api test",
+    "db:generate": "pnpm --filter @apmis/database db:generate",
+    "db:migrate": "pnpm --filter @apmis/database db:migrate",
+    "db:deploy": "pnpm --filter @apmis/database db:deploy"
+  }
+}
