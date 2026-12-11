@@ -41,7 +41,8 @@ export class AssessmentService {
     const myAssignments = assessors.filter((assessor) => assessor.userId === userId && assessor.isActive);
     const reportsVisibleToParticipants = (round: number) => round < currentRound || project.status === ProjectStatus.COMPLETED;
 
-    const reports = assessors.flatMap((assessor, index) => assessor.reports.map((report) => ({ report, assessor, index })))
+    const ordinal = new Map(assessors.map((assessor) => [assessor.id, assessors.filter((other) => other.kind === assessor.kind && other.assignedAt <= assessor.assignedAt).length]));
+    const reports = assessors.flatMap((assessor) => assessor.reports.map((report) => ({ report, assessor, index: (ordinal.get(assessor.id) ?? 1) - 1 })))
       .filter(({ report, assessor }) => isManager || assessor.userId === userId || reportsVisibleToParticipants(report.round))
       .map(({ report, assessor, index }) => ({
         id: report.id, kind: report.kind, round: report.round, score: report.score, recommendation: report.recommendation, comments: report.comments, submittedAt: report.submittedAt,
