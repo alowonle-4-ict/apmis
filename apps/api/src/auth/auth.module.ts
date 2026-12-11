@@ -6,11 +6,27 @@ import { AuthService } from "./auth.service";
 import { PermissionGuard } from "./permission.guard";
 import { InstitutionController } from "../institution.controller";
 import { AdminController } from "../admin.controller";
+import { InstitutionManagementController } from "../institution-management.controller";
+import { SaasManagementController } from "../saas-management.controller";
+import { InstitutionManagementService } from "../institution-management.service";
+import { InstitutionInvitationController } from "../institution-invitation.controller";
+import { ProjectManagementController } from "../project-management.controller";
+import { ProjectManagementService } from "../project-management.service";
+import { ProjectDocumentController } from "../project-document.controller";
+import { OBJECT_STORAGE, ProjectDocumentService } from "../project-document.service";
+import { createObjectStorage } from "../storage/object-storage";
+import { ComplianceController } from "../compliance.controller";
+import { AssessmentController } from "../assessment/assessment.controller";
+import { AssessmentService } from "../assessment/assessment.service";
+import { ComplianceService } from "../compliance.service";
+import { FeesController, PaymentsController } from "../payments/fees.controller";
+import { FeesService } from "../payments/fees.service";
+import { PaystackClient } from "../payments/paystack.client";
 
 @Module({
   imports: [JwtModule.register({ secret: process.env.JWT_ACCESS_SECRET })],
-  controllers: [AuthController, InstitutionController, AdminController],
-  providers: [AuthService, AccessTokenGuard, PermissionGuard],
-  exports: [AccessTokenGuard, PermissionGuard]
+  controllers: [AuthController, InstitutionController, AdminController, InstitutionManagementController, SaasManagementController, InstitutionInvitationController, ProjectManagementController, ProjectDocumentController, ComplianceController, AssessmentController, FeesController, PaymentsController],
+  providers: [AuthService, InstitutionManagementService, ProjectManagementService, ProjectDocumentService, ComplianceService, AssessmentService, FeesService, PaystackClient, { provide: OBJECT_STORAGE, useFactory: createObjectStorage }, AccessTokenGuard, PermissionGuard],
+  exports: [AccessTokenGuard, PermissionGuard, InstitutionManagementService]
 })
 export class AuthModule {}

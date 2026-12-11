@@ -49,9 +49,16 @@ export class AuthService {
     const passwordHash = await hash(dto.password, 12);
     try {
       return await this.db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(82931122)`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(82931122)`;
         if (await tx.user.count() > 0) throw new ConflictException("Initial setup has already been completed.");
-        const institution = await tx.institution.create({ data: { name: dto.institutionName.trim(), slug: dto.institutionSlug.toLowerCase() } });
+        const pilotPlan = await tx.subscriptionPlan.findUnique({ where: { code: "pilot" }, select: { id: true } });
+        const institution = await tx.institution.create({
+          data: {
+            name: dto.institutionName.trim(), slug: dto.institutionSlug.toLowerCase(),
+            settings: { create: {} },
+            ...(pilotPlan ? { subscriptions: { create: { planId: pilotPlan.id, status: "TRIAL" } } } : {})
+          }
+        });
         const user = await tx.user.create({
           data: {
             email: dto.email.trim().toLowerCase(), fullName: dto.fullName.trim(), passwordHash, status: AccountStatus.ACTIVE,
@@ -112,12 +119,19 @@ export class AuthService {
     });
     if (!role?.institution) throw new UnauthorizedException("No institution workspace is assigned to this account.");
     const peopleCount = await this.db.userRole.count({ where: { institutionId: role.institutionId } });
-    return { institution: { id: role.institution.id, name: role.institution.name, slug: role.institution.slug, country: role.institution.country, currency: role.institution.currency }, roleAssignmentCount: peopleCount };
+    return { institution: { id: role.institution.id, name: role.institution.name, slug: role.institution.slug, country: role.institution.country, currency: role.institution.currency, status: role.institution.status }, roleAssignmentCount: peopleCount };
   }
 
   async platformSummary() {
-    const [institutions, users] = await this.db.$transaction([this.db.institution.count(), this.db.user.count()]);
-    return { institutions, users };
+    const [institutions, activeInstitutions, pendingInstitutions, suspendedInstitutions, users, plans] = await Promise.all([
+      this.db.institution.count(),
+      this.db.institution.count({ where: { status: "ACTIVE" } }),
+      this.db.institution.count({ where: { status: "PENDING" } }),
+      this.db.institution.count({ where: { status: "SUSPENDED" } }),
+      this.db.user.count(),
+      this.db.subscriptionPlan.count({ where: { active: true } })
+    ]);
+    return { institutions, activeInstitutions, pendingInstitutions, suspendedInstitutions, users, activePlans: plans };
   }
 
   cookieValues(tokens: { accessToken: string; refreshToken: string; accessTtl: number; refreshTtl: number }) {

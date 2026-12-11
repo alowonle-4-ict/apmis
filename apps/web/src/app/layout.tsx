@@ -5,6 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "APMIS", template: "%s · APMIS" },
   description: "Academic Project Management and Intelligence System",
+  referrer: "no-referrer",
   applicationName: "APMIS",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "APMIS", statusBarStyle: "default" }
