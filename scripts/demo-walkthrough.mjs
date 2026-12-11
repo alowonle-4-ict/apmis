@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Creates one demo account per institution role (all except SaaS super admin) and walks a project through
-// every stage APMIS currently supports, acting as each role through the public API.
+// every stage of APMIS, from draft to completed external examination, acting as each role through the public API.
 //
 //   node scripts/demo-walkthrough.mjs [--base https://apmis.vercel.app]
+//   node scripts/demo-walkthrough.mjs --continue     # demo accounts already exist: take the latest registered
+//                                                    # demo project through assessment (asks only the demo password)
 //
 // Prompts (hidden) for the institution administrator's password and ONE password shared by all demo accounts.
 // Passwords are never printed or written to disk. A step log (no secrets) is written to .demo-walkthrough.log.
@@ -12,6 +14,7 @@ import readline from "node:readline";
 const BASE = (process.argv.includes("--base") ? process.argv[process.argv.indexOf("--base") + 1] : "https://apmis.vercel.app").replace(/\/$/, "");
 const API = `${BASE}/api/v1`;
 const LOG = ".demo-walkthrough.log";
+const CONTINUE = process.argv.includes("--continue");
 const DEMO_DOMAIN = "nsuk-demo.test";
 const ROLES = [
   ["INSTITUTION_ADMIN", "Demo Institution Admin"],
@@ -95,6 +98,11 @@ async function step(actor, name, fn, { critical = false } = {}) {
     if (critical) throw new Error(`Stopping: "${name}" is required for the remaining steps.`);
     return undefined;
   }
+}
+
+async function expectRefused(actor, name, fn) {
+  try { await fn(); log("FAIL", actor.name, name, "was allowed but should have been refused"); }
+  catch (error) { if (error.status >= 400 && error.status < 500) log("OK", actor.name, name, `refused as expected: ${error.message}`); else log("FAIL", actor.name, name, error.message); }
 }
 
 function pdf(label) {
@@ -233,18 +241,103 @@ async function main() {
   if (fee) await step(PGC, "Issue invoice to the student", async () => { const inv = await PGC.call("POST", `${I}/invoices`, { studentProfileId: student.id, academicSessionId: session.id, feeItemIds: [fee.id], dueDate: due }); return inv.number; });
   await step(S, "View own invoices", async () => { const list = await S.call("GET", `${I}/invoices`); return `${list.length} invoice(s)`; });
 
-  // 10. Assessment roles (no assessment stage exists in APMIS yet)
-  for (const role of ["INTERNAL_ASSESSOR", "EXTERNAL_EXAMINER"]) {
-    const who = actors[role];
-    try { const list = await who.call("GET", `${I}/projects`); log(list.some((p) => p.id === project.id) ? "OK" : "BLOCK", who.name, "See the project in their list", `${list.length} project(s) visible`); } catch (error) { log("BLOCK", who.name, "See the project in their list", error.message); }
-    try { await who.call("GET", P); log("OK", who.name, "Open the project"); } catch (error) { log("BLOCK", who.name, "Open the project", error.message); }
-  }
-  log("INFO", "APMIS", "Assessment stage", "Internal assessment and external examination are not implemented yet (no assessor assignment, scoring or examiner report).");
+  // 10. Full report, internal assessment, external examination, completion
+  await runAssessment(actors, I, project.id, stamp);
+  summary();
+}
 
+function summary() {
   const failed = results.filter((r) => r.status === "FAIL").length;
   const blocked = results.filter((r) => r.status === "BLOCK").length;
   console.log(`\nDone: ${results.filter((r) => r.status === "OK").length} OK, ${failed} failed, ${blocked} blocked. Project: ${BASE}/projects`);
   console.log(`Demo accounts use the password you chose; emails are demo.<role>@${DEMO_DOMAIN}. Log: ${LOG}`);
 }
 
-main().catch((error) => { log("FAIL", "walkthrough", "Stopped", error.message); process.exitCode = 1; });
+// ---------- assessment stage ----------
+async function runAssessment(actors, I, projectId, stamp) {
+  const S = actors.STUDENT, PC = actors.PROGRAMME_COORDINATOR, PGC = actors.POSTGRADUATE_COORDINATOR, PS = actors.PRINCIPAL_SUPERVISOR;
+  const IA = actors.INTERNAL_ASSESSOR, EE = actors.EXTERNAL_EXAMINER, HOD = actors.HEAD_OF_DEPARTMENT;
+  const P = `${I}/projects/${projectId}`;
+  const D = `${P}/documents`;
+  const overview = (who = PC) => who.call("GET", `${P}/assessment`);
+  let state = await overview();
+
+  // a. Student submits the full report; principal supervisor approves it
+  if (state.status === "REGISTERED") {
+    const docs = await S.call("GET", D);
+    let report = docs.find((d) => d.kind === "FULL_REPORT");
+    if (!report) {
+      const form = new FormData(); form.set("kind", "FULL_REPORT"); form.set("title", "Dissertation – full report"); form.set("note", "Complete dissertation for supervisor sign-off."); form.set("file", pdf(`full report ${stamp}`), "dissertation.pdf");
+      report = await step(S, "Upload full report (dissertation, PDF)", () => S.call("POST", D, form, { form: true }), { critical: true });
+    } else log("SKIP", S.name, "Full report already uploaded");
+    const latest = (await PS.call("GET", D)).find((d) => d.id === report.id).versions[0];
+    if (latest.status === "SUBMITTED") await step(PS, "Review full report: approve for assessment", () => PS.call("PATCH", `${D}/${report.id}/versions/${latest.id}/review`, { status: "APPROVED", reviewNote: "Approved for internal assessment." }), { critical: true });
+    else log("SKIP", PS.name, `Full report v${latest.versionNumber} already ${latest.status}`);
+
+    // b. Programme coordinator assigns the internal assessor and starts internal assessment
+    const candidates = await step(PC, "List available assessors and examiners", async () => { const c = await PC.call("GET", `${I}/assessors`); PC.candidates = c; return `${c.length} candidate(s)`; });
+    const internal = (candidates === undefined ? [] : PC.candidates).find((c) => c.email === emailFor("INTERNAL_ASSESSOR") && c.kind === "INTERNAL");
+    if (!state.assessors.some((a) => a.isActive && a.kind === "INTERNAL")) await step(PC, "Assign Internal Assessor", () => PC.call("POST", `${P}/assessors`, { userId: internal.id, kind: "INTERNAL" }), { critical: true });
+    await expectRefused(PS, "Principal Supervisor tries to assign an assessor", () => PS.call("POST", `${P}/assessors`, { userId: internal.id, kind: "INTERNAL" }));
+    await step(PC, "Start internal assessment", async () => { const r = await PC.call("POST", `${P}/assessment/stage`, { action: "START_INTERNAL" }); return `status ${r.status}`; }, { critical: true });
+    state = await overview();
+  }
+
+  // c. Internal assessor reviews and reports
+  if (state.status === "INTERNAL_ASSESSMENT") {
+    await expectRefused(S, "Student tries to upload during assessment", async () => { const docs = await S.call("GET", D); const form = new FormData(); form.set("file", pdf("late change"), "late.pdf"); return S.call("POST", `${D}/${docs[0].id}/versions`, form, { form: true }); });
+    await step(IA, "See the project in their list", async () => { const list = await IA.call("GET", `${I}/projects`); if (!list.some((p) => p.id === projectId)) throw new Error(`not visible (${list.length} project(s))`); return `${list.length} project(s) visible`; });
+    await step(IA, "Download the full report", async () => { const report = (await IA.call("GET", D)).find((d) => d.kind === "FULL_REPORT"); const v = report.versions[0]; const r = await fetch(`${API}${D}/${report.id}/versions/${v.id}/download`, { headers: { cookie: [...IA.cookies].map(([k, v2]) => `${k}=${v2}`).join("; "), origin: BASE } }); if (!r.ok) throw new Error(`${r.status}`); return `${(await r.arrayBuffer()).byteLength} bytes`; });
+    await expectRefused(EE, "External examiner tries to report during internal assessment", () => EE.call("POST", `${P}/assessment/reports`, { score: 70, recommendation: "PASS", comments: "This should be refused because the project is in internal assessment." }));
+    const mine = await overview(IA);
+    if (mine.canSubmit) await step(IA, "Submit internal assessment report", async () => { const r = await IA.call("POST", `${P}/assessment/reports`, { score: 68, recommendation: "MINOR_CORRECTIONS", comments: "A well-motivated study with a sound methodology. The literature review should engage more with African higher-education dropout studies, and the evaluation chapter needs a baseline comparison. Minor corrections." }); return `score ${r.score}, ${r.recommendation}`; }, { critical: true });
+    else log("SKIP", IA.name, "Internal report already submitted for this round");
+    await expectRefused(IA, "Internal assessor tries to submit a second report", () => IA.call("POST", `${P}/assessment/reports`, { score: 90, recommendation: "PASS", comments: "A second report in the same round must be refused by the system." }));
+
+    // d. Postgraduate coordinator assigns the external examiner and starts external examination
+    const candidates = await PGC.call("GET", `${I}/assessors`);
+    const external = candidates.find((c) => c.email === emailFor("EXTERNAL_EXAMINER") && c.kind === "EXTERNAL");
+    if (!state.assessors.some((a) => a.isActive && a.kind === "EXTERNAL")) await step(PGC, "Assign External Examiner", () => PGC.call("POST", `${P}/assessors`, { userId: external.id, kind: "EXTERNAL" }), { critical: true });
+    await step(PGC, "Send to external examination", async () => { const r = await PGC.call("POST", `${P}/assessment/stage`, { action: "START_EXTERNAL" }); return `status ${r.status}`; }, { critical: true });
+    state = await overview();
+  }
+
+  // e. External examiner reports; students cannot see reports before completion
+  if (state.status === "EXTERNAL_EXAMINATION") {
+    await step(EE, "Open the project", async () => { const p = await EE.call("GET", P); return `status ${p.status}`; });
+    const mine = await overview(EE);
+    if (mine.canSubmit) await step(EE, "Submit external examiner report", async () => { const r = await EE.call("POST", `${P}/assessment/reports`, { score: 72, recommendation: "PASS", comments: "The dissertation makes a clear, practical contribution and the corrections requested at internal assessment have been addressed. I recommend the award of the degree." }); return `score ${r.score}, ${r.recommendation}`; }, { critical: true });
+    else log("SKIP", EE.name, "External report already submitted for this round");
+    await step(S, "Check assessment progress (reports hidden until completion)", async () => { const o = await overview(S); return `${o.reports.length} report(s) visible, stage ${o.status}`; });
+    await step(HOD, "Review assessment reports", async () => { const o = await overview(HOD); return o.reports.map((r) => `${r.kind.toLowerCase()} ${r.score}/100 ${r.recommendation}`).join("; "); });
+    await step(PC, "Mark project completed", async () => { const r = await PC.call("POST", `${P}/assessment/stage`, { action: "COMPLETE" }); return `status ${r.status}`; }, { critical: true });
+    state = await overview();
+  }
+
+  if (state.status !== "COMPLETED") { log("FAIL", "APMIS", "Project did not reach Completed", `stage ${state.status}`); return; }
+  await step(S, "See final result", async () => { const o = await overview(S); return `${o.status}; ${o.reports.map((r) => `${r.assessor.fullName}: ${r.score}/100 ${r.recommendation}`).join("; ")}`; });
+  await step(PS, "See final result", async () => { const p = await PS.call("GET", P); return `status ${p.status}`; });
+  await expectRefused(S, "Student tries to upload after completion", async () => { const docs = await S.call("GET", D); const form = new FormData(); form.set("file", pdf("after completion"), "after.pdf"); return S.call("POST", `${D}/${docs[0].id}/versions`, form, { form: true }); });
+}
+
+// ---------- --continue: reuse the demo accounts and the latest registered demo project ----------
+async function continueAssessment() {
+  console.log(`\nAPMIS demo walkthrough (assessment only) on ${BASE}\n`);
+  const demoPassword = await ask("Password of the demo accounts: ", true);
+  console.log("");
+  const actors = {};
+  for (const role of ["STUDENT", "PROGRAMME_COORDINATOR", "POSTGRADUATE_COORDINATOR", "PRINCIPAL_SUPERVISOR", "INTERNAL_ASSESSOR", "EXTERNAL_EXAMINER", "HEAD_OF_DEPARTMENT"]) {
+    actors[role] = new Actor(ROLES.find(([r]) => r === role)[1]);
+    await step(actors[role], "Sign in", async () => { const u = await actors[role].login(emailFor(role), demoPassword); actors[role].me = u; return u.roles.map((r) => r.role).join(", "); }, { critical: true });
+  }
+  const inst = actors.STUDENT.me.roles.find((r) => r.role === "STUDENT").institutionId;
+  const I = `/institutions/${inst}`;
+  const projects = await actors.STUDENT.call("GET", `${I}/projects`);
+  const project = projects.find((p) => p.title.includes("(demo") && ["REGISTERED", "INTERNAL_ASSESSMENT", "EXTERNAL_EXAMINATION"].includes(p.status));
+  if (!project) throw new Error("No registered demo project found. Run the full walkthrough first.");
+  log("INFO", actors.STUDENT.name, "Project", `${project.reference} — ${project.status}`);
+  await runAssessment(actors, I, project.id, new Date().toISOString().slice(0, 16).replace("T", " "));
+  summary();
+}
+
+(CONTINUE ? continueAssessment() : main()).catch((error) => { log("FAIL", "walkthrough", "Stopped", error.message); process.exitCode = 1; });

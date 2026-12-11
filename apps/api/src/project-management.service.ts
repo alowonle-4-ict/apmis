@@ -115,8 +115,8 @@ export class ProjectManagementService {
       const conditions: Prisma.ProjectWhereInput[] = [];
       if (profileIds.length) conditions.push({ studentProfileId: { in: profileIds } });
       if (supervisorIds.length) conditions.push({ supervisors: { some: { supervisorProfileId: { in: supervisorIds }, isActive: true } } });
+      conditions.push({ assessors: { some: { userId, isActive: true } } });
       where.OR = conditions;
-      if (!conditions.length) return [];
     }
     return this.db.project.findMany({ where, orderBy: { updatedAt: "desc" }, include: projectInclude });
   }
@@ -196,6 +196,7 @@ export class ProjectManagementService {
       await this.lockProject(tx, projectId);
       const project = await tx.project.findFirst({ where: { id: projectId, institutionId }, select: { id: true, status: true } });
       if (!project) throw new NotFoundException("Project not found.");
+      if (!([ProjectStatus.DRAFT, ProjectStatus.REGISTERED, ProjectStatus.ON_HOLD] as ProjectStatus[]).includes(project.status)) throw new BadRequestException("This project is in the assessment workflow. Use the assessment stage controls instead.");
       const allowed = (project.status === ProjectStatus.DRAFT && ([ProjectStatus.REGISTERED, ProjectStatus.ON_HOLD] as ProjectStatus[]).includes(dto.status)) || (project.status === ProjectStatus.REGISTERED && dto.status === ProjectStatus.ON_HOLD) || (project.status === ProjectStatus.ON_HOLD && dto.status === ProjectStatus.REGISTERED);
       if (!allowed) throw new BadRequestException(`Cannot change project status from ${project.status} to ${dto.status}.`);
       if (dto.status === ProjectStatus.REGISTERED) {
@@ -211,10 +212,12 @@ export class ProjectManagementService {
     }, { timeout: 20_000 });
   }
 
-  private async assertCanReadProject(project: { institutionId: string; student: { userId: string }; supervisors: Array<{ supervisorProfile: { userId: string } }> }, institutionId: string, userId: string) {
+  private async assertCanReadProject(project: { id: string; institutionId: string; student: { userId: string }; supervisors: Array<{ supervisorProfile: { userId: string } }> }, institutionId: string, userId: string) {
     const roles = await this.roles(institutionId, userId);
     if (roles.some((role) => managementRoles.includes(role))) return;
     if (project.student.userId === userId || project.supervisors.some(({ supervisorProfile }) => supervisorProfile.userId === userId)) return;
+    const assessor = await this.db.projectAssessor.findFirst({ where: { institutionId, projectId: project.id, userId, isActive: true }, select: { id: true } });
+    if (assessor) return;
     throw new ForbiddenException("You do not have access to this project.");
   }
 

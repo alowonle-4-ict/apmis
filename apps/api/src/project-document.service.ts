@@ -113,6 +113,8 @@ export class ProjectDocumentService {
     if (roles.some((role) => MANAGER_ROLES.includes(role))) return;
     if (roles.includes(Role.STUDENT) && project.student.user.id === userId) {
       if (project.status === ProjectStatus.ON_HOLD) throw new ForbiddenException("Uploads are paused while this project is on hold.");
+      if (project.status === ProjectStatus.INTERNAL_ASSESSMENT || project.status === ProjectStatus.EXTERNAL_EXAMINATION) throw new ForbiddenException("Uploads are frozen while the project is under assessment. Corrections can be uploaded if it is returned to you.");
+      if (project.status === ProjectStatus.COMPLETED) throw new ForbiddenException("This project is completed; its documents are final.");
       return;
     }
     throw new ForbiddenException("Only the project's student or authorised academic staff can upload documents.");

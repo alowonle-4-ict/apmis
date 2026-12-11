@@ -68,6 +68,21 @@ enum ProjectStatus {
   DRAFT
   REGISTERED
   ON_HOLD
+  INTERNAL_ASSESSMENT
+  EXTERNAL_EXAMINATION
+  COMPLETED
+}
+
+enum AssessmentKind {
+  INTERNAL
+  EXTERNAL
+}
+
+enum AssessmentRecommendation {
+  PASS
+  MINOR_CORRECTIONS
+  MAJOR_CORRECTIONS
+  FAIL
 }
 
 enum Role {
@@ -113,6 +128,9 @@ model Institution {
   feeItems FeeItem[]
   invoices Invoice[]
   payments Payment[]
+  projectAssessors ProjectAssessor[]
+  assessmentReports ProjectAssessmentReport[]
+  projectStageEvents ProjectStageEvent[]
 }
 
 model SubscriptionPlan {
@@ -255,6 +273,9 @@ model User {
   issuedInvoices Invoice[] @relation("InvoiceIssuer")
   initiatedPayments Payment[] @relation("PaymentInitiator")
   verifiedPayments Payment[] @relation("PaymentVerifier")
+  assessorAssignments ProjectAssessor[] @relation("ProjectAssessorUser")
+  assignedAssessors ProjectAssessor[] @relation("ProjectAssessorAssigner")
+  projectStageEvents ProjectStageEvent[] @relation("ProjectStageActor")
 
   @@index([status])
 }
@@ -362,6 +383,8 @@ model Project {
   researchScope      String?        @db.Text
   methodology        String?        @db.Text
   status             ProjectStatus  @default(DRAFT)
+  assessmentRound    Int            @default(1)
+  completedAt        DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   institution        Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
@@ -371,6 +394,9 @@ model Project {
   documents          ProjectDocument[]
   guidelineAcknowledgements ProjectGuidelineAcknowledgement[]
   similarityChecks   ProjectSimilarityCheck[]
+  assessors          ProjectAssessor[]
+  assessmentReports  ProjectAssessmentReport[]
+  stageEvents        ProjectStageEvent[]
 
   @@unique([institutionId, reference])
   @@unique([id, institutionId])
@@ -578,4 +604,64 @@ model Payment {
 
   @@index([institutionId, invoiceId, status])
   @@index([status, createdAt])
+}
+
+/// An internal assessor or external examiner assigned to a project. Reports are kept per assessment round.
+model ProjectAssessor {
+  id               String         @id @default(uuid()) @db.Uuid
+  institutionId    String         @db.Uuid
+  projectId        String         @db.Uuid
+  userId           String         @db.Uuid
+  kind             AssessmentKind
+  isActive         Boolean        @default(true)
+  assignedByUserId String         @db.Uuid
+  assignedAt       DateTime       @default(now())
+  endedAt          DateTime?
+  institution      Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  project          Project        @relation(fields: [projectId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  user             User           @relation("ProjectAssessorUser", fields: [userId], references: [id], onDelete: Restrict)
+  assignedBy       User           @relation("ProjectAssessorAssigner", fields: [assignedByUserId], references: [id], onDelete: Restrict)
+  reports          ProjectAssessmentReport[]
+
+  @@unique([projectId, userId, kind])
+  @@unique([id, institutionId])
+  @@index([institutionId, userId, isActive])
+  @@index([institutionId, projectId, kind, isActive])
+}
+
+model ProjectAssessmentReport {
+  id             String                   @id @default(uuid()) @db.Uuid
+  institutionId  String                   @db.Uuid
+  projectId      String                   @db.Uuid
+  assessorId     String                   @db.Uuid
+  kind           AssessmentKind
+  round          Int
+  score          Int
+  recommendation AssessmentRecommendation
+  comments       String                   @db.Text
+  submittedAt    DateTime                 @default(now())
+  institution    Institution              @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  project        Project                  @relation(fields: [projectId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  assessor       ProjectAssessor          @relation(fields: [assessorId, institutionId], references: [id, institutionId], onDelete: Restrict)
+
+  @@unique([assessorId, round])
+  @@index([institutionId, projectId, round])
+}
+
+/// Audit trail of assessment stage changes (start internal/external, complete, return for corrections).
+model ProjectStageEvent {
+  id            String        @id @default(uuid()) @db.Uuid
+  institutionId String        @db.Uuid
+  projectId     String        @db.Uuid
+  fromStatus    ProjectStatus
+  toStatus      ProjectStatus
+  round         Int
+  note          String?       @db.Text
+  actorUserId   String        @db.Uuid
+  createdAt     DateTime      @default(now())
+  institution   Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  project       Project       @relation(fields: [projectId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  actor         User          @relation("ProjectStageActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, projectId, createdAt])
 }

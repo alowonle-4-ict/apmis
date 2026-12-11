@@ -1,5 +1,5 @@
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
-import { DocumentKind, DocumentVersionStatus, InstitutionStatus, ProjectStatus, Qualification, Role } from "@prisma/client";
+import { AssessmentKind, AssessmentRecommendation, DocumentKind, DocumentVersionStatus, InstitutionStatus, ProjectStatus, Qualification, Role } from "@prisma/client";
 
 export class CreateInstitutionDto {
   @IsString() @MinLength(2) @MaxLength(160) name!: string;
@@ -214,4 +214,23 @@ export class RecordManualPaymentDto {
   @IsInt() @Min(1) @Max(2_000_000_000) amountMinor!: number;
   @Matches(/^[A-Za-z0-9_-]{4,60}$/) reference!: string;
   @IsString() @MinLength(5) @MaxLength(1_000) note!: string;
+}
+
+export class AssignAssessorDto {
+  @IsUUID() userId!: string;
+  @IsEnum(AssessmentKind) kind!: AssessmentKind;
+}
+
+export class SubmitAssessmentReportDto {
+  @IsInt() @Min(0) @Max(100) score!: number;
+  @IsEnum(AssessmentRecommendation) recommendation!: AssessmentRecommendation;
+  @IsString() @MinLength(20) @MaxLength(20_000) comments!: string;
+}
+
+export const ASSESSMENT_STAGE_ACTIONS = ["START_INTERNAL", "START_EXTERNAL", "COMPLETE", "RETURN_FOR_CORRECTIONS"] as const;
+export type AssessmentStageAction = typeof ASSESSMENT_STAGE_ACTIONS[number];
+
+export class AdvanceAssessmentStageDto {
+  @IsIn(ASSESSMENT_STAGE_ACTIONS) action!: AssessmentStageAction;
+  @IsOptional() @IsString() @MinLength(20) @MaxLength(4_000) note?: string;
 }

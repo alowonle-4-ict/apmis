@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
 import { ProjectCompliance, SimilarityMatches, type SimilarityMatch } from "./project-compliance";
+import { ProjectAssessment } from "./project-assessment";
 import { ProjectDocuments } from "./project-documents";
 import { errorMessage, MANAGER_ROLES, PROJECT_ROLES, useInstitutionWorkspace, WorkspaceLoading, WorkspaceShell } from "./workspace-shell";
 
@@ -10,15 +11,16 @@ type Person = { id: string; email: string; fullName: string };
 type Student = { id: string; matriculationNumber: string; user: Person; programme: { name: string; qualification: string } };
 type Supervisor = { id: string; jobTitle: string | null; user: Person };
 type Assignment = { id: string; isPrincipal: boolean; supervisorProfile: Supervisor };
-type ProjectStatus = "DRAFT" | "REGISTERED" | "ON_HOLD";
+type ProjectStatus = "DRAFT" | "REGISTERED" | "ON_HOLD" | "INTERNAL_ASSESSMENT" | "EXTERNAL_EXAMINATION" | "COMPLETED";
 type Project = {
   id: string; reference: string; title: string; status: ProjectStatus; researchAim: string; problemStatement: string; generalObjective: string;
   specificObjectives: string[]; researchQuestions: string[]; methodology: string | null; updatedAt: string;
   student: Student & { academicSession: { name: string } }; supervisors: Assignment[];
 };
 
-const STATUS_LABEL: Record<ProjectStatus, string> = { DRAFT: "Draft", REGISTERED: "Registered", ON_HOLD: "On hold" };
-const STATUS_BADGE: Record<ProjectStatus, string> = { DRAFT: "badge amber", REGISTERED: "badge green", ON_HOLD: "badge purple" };
+const STATUS_LABEL: Record<ProjectStatus, string> = { DRAFT: "Draft", REGISTERED: "Registered", ON_HOLD: "On hold", INTERNAL_ASSESSMENT: "Internal assessment", EXTERNAL_EXAMINATION: "External examination", COMPLETED: "Completed" };
+const STATUS_BADGE: Record<ProjectStatus, string> = { DRAFT: "badge amber", REGISTERED: "badge green", ON_HOLD: "badge purple", INTERNAL_ASSESSMENT: "badge amber", EXTERNAL_EXAMINATION: "badge amber", COMPLETED: "badge green" };
+const PRE_ASSESSMENT: ProjectStatus[] = ["DRAFT", "REGISTERED", "ON_HOLD"];
 const lines = (value: FormDataEntryValue | null) => String(value ?? "").split("\n").map((item) => item.trim()).filter(Boolean);
 
 export function ProjectWorkspace() {
@@ -150,8 +152,8 @@ export function ProjectWorkspace() {
             <button className="small-button" disabled={busy || !supervisors.length}>Assign</button>
           </form>
           <div className="inline-form" style={{ marginTop: 12 }}>
-            {selected.status !== "REGISTERED" && <button className="small-button" disabled={busy} onClick={() => void register(selected.id)}>Confirm registration</button>}
-            {selected.status !== "ON_HOLD" && <button className="subtle-button" disabled={busy} onClick={() => void run(() => apiRequest(`${base}/${selected.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "ON_HOLD" }) }), "Project placed on hold.")}>Place on hold</button>}
+            {(selected.status === "DRAFT" || selected.status === "ON_HOLD") && <button className="small-button" disabled={busy} onClick={() => void register(selected.id)}>Confirm registration</button>}
+            {(selected.status === "DRAFT" || selected.status === "REGISTERED") && <button className="subtle-button" disabled={busy} onClick={() => void run(() => apiRequest(`${base}/${selected.id}/status`, { method: "PATCH", body: JSON.stringify({ status: "ON_HOLD" }) }), "Project placed on hold.")}>Place on hold</button>}
           </div>
           <p className="form-help">Registration requires exactly one active principal supervisor, all required guidelines acknowledged, and a similarity check below the threshold (or a recorded override reason).</p>
         </>}
@@ -160,7 +162,9 @@ export function ProjectWorkspace() {
     {selected && <ProjectCompliance key={`compliance-${selected.id}`} institutionId={institutionId} projectId={selected.id} refreshKey={refreshKey} isManager={isManager}
       isOwner={isStudent && selected.student.user.id === workspace.user.id}/>}
     {selected && <ProjectDocuments key={selected.id} institutionId={institutionId} projectId={selected.id} userId={workspace.user.id}
-      canUpload={isManager || (isStudent && selected.student.user.id === workspace.user.id && selected.status !== "ON_HOLD")}
-      canReview={isManager || selected.supervisors.some((assignment) => assignment.supervisorProfile.user.id === workspace.user.id)}/>}
+      canUpload={(isManager && selected.status !== "COMPLETED") || (isStudent && selected.student.user.id === workspace.user.id && (selected.status === "DRAFT" || selected.status === "REGISTERED"))}
+      canReview={PRE_ASSESSMENT.includes(selected.status) && (isManager || selected.supervisors.some((assignment) => assignment.supervisorProfile.user.id === workspace.user.id))}/>}
+    {selected && selected.status !== "DRAFT" && <ProjectAssessment key={`assessment-${selected.id}`} institutionId={institutionId} projectId={selected.id} refreshKey={refreshKey}
+      onStageChange={() => void load(institutionId, isManager, isStudent).catch((cause: unknown) => setError(errorMessage(cause, "Could not refresh projects.")))}/>}
   </WorkspaceShell>;
 }
