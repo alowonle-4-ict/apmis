@@ -63,7 +63,7 @@ export class ProjectDocumentService {
     const storageKey = await this.store(institutionId, projectId, file);
     try {
       return await this.db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${documentId}, 2))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${documentId}, 2))`;
         const latest = await tx.projectDocumentVersion.findFirst({ where: { documentId }, orderBy: { versionNumber: "desc" }, select: { versionNumber: true, sha256: true } });
         if (latest?.sha256 === this.hash(file.buffer)) throw new ConflictException("This file is identical to the latest version.");
         const version = await tx.projectDocumentVersion.create({ data: this.versionData(institutionId, documentId, (latest?.versionNumber ?? 0) + 1, storageKey, file, userId, dto.note), select: versionSelect });
@@ -85,7 +85,7 @@ export class ProjectDocumentService {
     const isAssignedSupervisor = project.supervisors.some(({ supervisorProfile }) => supervisorProfile.userId === userId);
     if (!isManager && !isAssignedSupervisor) throw new ForbiddenException("Only this project's supervisors or authorised academic staff can review its documents.");
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${documentId}, 2))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${documentId}, 2))`;
       const version = await tx.projectDocumentVersion.findFirst({ where: { id: versionId, documentId, institutionId, document: { projectId } }, select: { id: true, versionNumber: true, status: true, uploadedByUserId: true } });
       if (!version) throw new NotFoundException("Document version not found.");
       if (version.uploadedByUserId === userId) throw new ForbiddenException("You cannot review a version you uploaded.");

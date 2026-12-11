@@ -182,7 +182,7 @@ export class FeesService {
   }
 
   private async lock(tx: Prisma.TransactionClient, invoiceId: string) {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${invoiceId}, 3))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${invoiceId}, 3))`;
   }
 
   private unique(error: unknown, message: string): never {

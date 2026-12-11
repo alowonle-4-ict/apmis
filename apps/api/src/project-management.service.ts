@@ -240,11 +240,11 @@ export class ProjectManagementService {
   }
 
   private async lockInstitution(tx: Prisma.TransactionClient, institutionId: string) {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${institutionId}, 0))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${institutionId}, 0))`;
   }
 
   private async lockProject(tx: Prisma.TransactionClient, projectId: string) {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${projectId}, 1))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${projectId}, 1))`;
   }
 
   private throwUnique(error: unknown, message: string): never {

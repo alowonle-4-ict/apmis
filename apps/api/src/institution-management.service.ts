@@ -249,7 +249,7 @@ export class InstitutionManagementService {
   private tokenHash(token: string) { return createHash("sha256").update(token).digest("hex"); }
 
   private async lockInstitution(tx: Prisma.TransactionClient, institutionId: string) {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${institutionId}, 0))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${institutionId}, 0))`;
   }
 
   private async assertCapacity(tx: Prisma.TransactionClient, institutionId: string, reservationsToAdd: number) {

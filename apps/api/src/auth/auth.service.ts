@@ -49,7 +49,7 @@ export class AuthService {
     const passwordHash = await hash(dto.password, 12);
     try {
       return await this.db.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(82931122)`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(82931122)`;
         if (await tx.user.count() > 0) throw new ConflictException("Initial setup has already been completed.");
         const pilotPlan = await tx.subscriptionPlan.findUnique({ where: { code: "pilot" }, select: { id: true } });
         const institution = await tx.institution.create({
