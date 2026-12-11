@@ -1,4 +1,5 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+/** Same-origin by default (proxied by src/proxy.ts). Set NEXT_PUBLIC_API_URL only when web and API share a parent domain. */
+export const API_URL = process.env.NEXT_PUBLIC_API_URL?.trim() || "/api/v1";
 
 export type UserRole = {
   role: string;

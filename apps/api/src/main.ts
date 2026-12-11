@@ -17,6 +17,8 @@ export async function createApp() {
   if (!webOrigin) throw new Error("WEB_APP_ORIGIN must be set in production.");
   const parsedOrigin = new URL(webOrigin);
   if (!["http:", "https:"].includes(parsedOrigin.protocol) || parsedOrigin.origin !== webOrigin) throw new Error("WEB_APP_ORIGIN must be a valid origin without a trailing path.");
+  const proxySecret = process.env.API_PROXY_SECRET?.trim();
+  if (proxySecret && (Buffer.byteLength(proxySecret) < 32 || /^(replace|change|example)/i.test(proxySecret))) throw new Error("API_PROXY_SECRET must be a unique secret of at least 32 bytes.");
   if (!/^\d+[smh]$/.test(process.env.JWT_ACCESS_TTL ?? "15m")) throw new Error("JWT_ACCESS_TTL must use seconds, minutes or hours.");
   const refreshDays = Number(process.env.REFRESH_TOKEN_TTL_DAYS ?? "14");
   if (!Number.isInteger(refreshDays) || refreshDays < 1 || refreshDays > 90) throw new Error("REFRESH_TOKEN_TTL_DAYS must be between 1 and 90.");
