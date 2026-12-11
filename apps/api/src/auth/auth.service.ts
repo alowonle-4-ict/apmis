@@ -3,7 +3,8 @@ import { Inject, Injectable, UnauthorizedException, ConflictException, ServiceUn
 import { JwtService } from "@nestjs/jwt";
 import { AccountStatus, Prisma, Role, type PrismaClient } from "@prisma/client";
 import { compare, hash } from "bcryptjs";
-import type { BootstrapDto, LoginDto } from "./dto";
+import type { BootstrapDto, GoogleLoginDto, LoginDto } from "./dto";
+import { googleClientId, verifyGoogleAccessToken } from "./google";
 
 const ACCESS_COOKIE = "apmis_access";
 const REFRESH_COOKIE = "apmis_refresh";
@@ -84,6 +85,21 @@ export class AuthService {
     const tokens = await this.newSession(user.id);
     return { user: await this.publicUser(user.id), ...tokens };
   }
+
+  async loginWithGoogle(dto: GoogleLoginDto) {
+    const clientId = googleClientId();
+    if (!clientId) throw new ServiceUnavailableException("Google sign-in is not enabled.");
+    let identity: Awaited<ReturnType<typeof verifyGoogleAccessToken>>;
+    try { identity = await verifyGoogleAccessToken(dto.accessToken, clientId); }
+    catch { throw new ServiceUnavailableException("Could not reach Google. Try again or use your password."); }
+    if (typeof identity === "string") throw new UnauthorizedException(identity);
+    const user = await this.db.user.findUnique({ where: { email: identity.email }, include: { roles: { select: { id: true } } } });
+    if (!user || user.status !== AccountStatus.ACTIVE || user.roles.length === 0) throw new UnauthorizedException("No active APMIS account uses this Google email. Ask your institution administrator for an invitation.");
+    const tokens = await this.newSession(user.id);
+    return { user: await this.publicUser(user.id), ...tokens };
+  }
+
+  googleConfig() { return { clientId: googleClientId() }; }
 
   async refresh(token: string | undefined) {
     if (!token) throw new UnauthorizedException("Refresh token is missing.");
