@@ -16,6 +16,7 @@ type FormValues = z.infer<typeof schema>;
 export function LoginForm() {
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const submit = handleSubmit(async (values) => {
@@ -28,7 +29,7 @@ export function LoginForm() {
         body: JSON.stringify(values)
       });
       if (!response.ok) {
-        setServerError(response.status === 401 ? "Email or password is incorrect." : "Sign-in is temporarily unavailable. Please try again.");
+        setServerError(response.status === 401 ? "Email or password is incorrect." : response.status === 429 ? "Too many attempts. Wait a minute and try again." : "Sign-in is temporarily unavailable. Please try again.");
         return;
       }
       router.replace("/dashboard");
@@ -38,23 +39,37 @@ export function LoginForm() {
   });
 
   return (
-    <form className="login-form" onSubmit={submit} noValidate>
-      <div className="eyebrow">Welcome back</div>
-      <h2>Sign in to APMIS</h2>
-      <p>Use your institutional account to open your workspace.</p>
-      {serverError && <div className="form-error" role="alert">{serverError}</div>}
-      <div className="field">
+    <form className="lp-card" onSubmit={submit} noValidate aria-labelledby="lp-card-title">
+      <div className="lp-card-head">
+        <span>Reader&apos;s card</span>
+        <span className="lp-card-no">No. 0001</span>
+      </div>
+      <h2 id="lp-card-title" className="lp-card-title">Sign in</h2>
+      <p className="lp-card-sub">to your institution&apos;s workspace</p>
+
+      {serverError && <div className="lp-error" role="alert">{serverError}</div>}
+
+      <div className="lp-field">
         <label htmlFor="email">Email address</label>
-        <input id="email" type="email" autoComplete="username" placeholder="name@institution.edu" {...register("email")} aria-invalid={Boolean(errors.email)} />
-        {errors.email && <span className="field-error">{errors.email.message}</span>}
+        <input id="email" type="email" autoComplete="username" spellCheck={false} placeholder="name@institution.edu" {...register("email")} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "email-error" : undefined} />
+        {errors.email && <span id="email-error" className="lp-field-error">{errors.email.message}</span>}
       </div>
-      <div className="field">
+
+      <div className="lp-field">
         <label htmlFor="password">Password</label>
-        <input id="password" type="password" autoComplete="current-password" placeholder="Enter your password" {...register("password")} aria-invalid={Boolean(errors.password)} />
-        {errors.password && <span className="field-error">{errors.password.message}</span>}
+        <div className="lp-password">
+          <input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="••••••••••••" {...register("password")} aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? "password-error" : undefined} />
+          <button type="button" className="lp-reveal" onClick={() => setShowPassword((value) => !value)} aria-pressed={showPassword} aria-controls="password">{showPassword ? "Hide" : "Show"}</button>
+        </div>
+        {errors.password && <span id="password-error" className="lp-field-error">{errors.password.message}</span>}
       </div>
-      <button className="primary-button" type="submit" disabled={isSubmitting}>{isSubmitting ? "Signing in…" : "Sign in"}</button>
-      <p className="login-note">Access is managed by your institution. Contact your administrator if you need an account.</p>
+
+      <button className="lp-submit" type="submit" disabled={isSubmitting}>
+        <span>{isSubmitting ? "Opening your workspace…" : "Sign in"}</span>
+        <span className="lp-submit-arrow" aria-hidden="true">→</span>
+      </button>
+
+      <p className="lp-card-foot">Accounts are issued by your institution. Received an invitation? Open the link in it to set your password. Otherwise, ask your administrator.</p>
     </form>
   );
 }
