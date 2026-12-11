@@ -1,5 +1,5 @@
-import { IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
-import { InstitutionStatus, Qualification } from "@prisma/client";
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { DocumentKind, DocumentVersionStatus, InstitutionStatus, ProjectStatus, Qualification, Role } from "@prisma/client";
 
 export class CreateInstitutionDto {
   @IsString() @MinLength(2) @MaxLength(160) name!: string;
@@ -45,6 +45,10 @@ export class LinkInstitutionAdminDto {
   @IsEmail() @MaxLength(254) email!: string;
 }
 
+export class InviteInstitutionMemberDto extends LinkInstitutionAdminDto {
+  @IsEnum(Role) role!: Role;
+}
+
 export class AcceptInstitutionInvitationDto {
   @IsString() @MinLength(32) @MaxLength(64) token!: string;
   @IsString() @MinLength(2) @MaxLength(120) fullName!: string;
@@ -82,4 +86,132 @@ export class UpdateInstitutionSettingsDto {
   @IsOptional() @IsInt() @Min(1) @Max(12) academicYearStartMonth?: number;
   @IsOptional() @IsString() @MinLength(3) @MaxLength(80) timezone?: string;
   @IsOptional() @IsBoolean() allowCrossInstitutionComparison?: boolean;
+  @IsOptional() @IsInt() @Min(20) @Max(95) similarityThresholdPercent?: number;
+}
+
+export class CreateStudentProfileDto {
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsString() @MinLength(2) @MaxLength(80) matriculationNumber!: string;
+  @IsUUID() programmeId!: string;
+  @IsUUID() academicSessionId!: string;
+  @IsOptional() @IsString() @MaxLength(32) phoneNumber?: string;
+}
+
+export class CreateSupervisorProfileDto {
+  @IsEmail() @MaxLength(254) email!: string;
+  @IsOptional() @IsString() @MaxLength(80) employeeNumber?: string;
+  @IsOptional() @IsString() @MaxLength(120) jobTitle?: string;
+}
+
+export class CreateProjectDto {
+  @IsUUID() studentProfileId!: string;
+  @IsString() @MinLength(5) @MaxLength(500) title!: string;
+  @IsString() @MinLength(10) @MaxLength(10_000) researchAim!: string;
+  @IsString() @MinLength(10) @MaxLength(20_000) problemStatement!: string;
+  @IsString() @MinLength(5) @MaxLength(10_000) generalObjective!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(2_000, { each: true }) specificObjectives!: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(2_000, { each: true }) researchQuestions?: string[];
+  @IsOptional() @IsString() @MaxLength(20_000) abstract?: string;
+  @IsOptional() @IsString() @MaxLength(10_000) researchScope?: string;
+  @IsOptional() @IsString() @MaxLength(20_000) methodology?: string;
+}
+
+export class UpdateProjectDto {
+  @IsOptional() @IsString() @MinLength(5) @MaxLength(500) title?: string;
+  @IsOptional() @IsString() @MinLength(10) @MaxLength(10_000) researchAim?: string;
+  @IsOptional() @IsString() @MinLength(10) @MaxLength(20_000) problemStatement?: string;
+  @IsOptional() @IsString() @MinLength(5) @MaxLength(10_000) generalObjective?: string;
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(2_000, { each: true }) specificObjectives?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(2_000, { each: true }) researchQuestions?: string[];
+  @IsOptional() @IsString() @MaxLength(20_000) abstract?: string;
+  @IsOptional() @IsString() @MaxLength(10_000) researchScope?: string;
+  @IsOptional() @IsString() @MaxLength(20_000) methodology?: string;
+}
+
+export class AssignProjectSupervisorDto {
+  @IsUUID() supervisorProfileId!: string;
+  @IsBoolean() isPrincipal!: boolean;
+}
+
+export class UpdateProjectStatusDto {
+  @IsEnum(ProjectStatus) status!: ProjectStatus;
+  @IsOptional() @IsString() @MinLength(20) @MaxLength(2_000) overrideReason?: string;
+}
+
+export class CreateProjectDocumentDto {
+  @IsEnum(DocumentKind) kind!: DocumentKind;
+  @IsString() @MinLength(2) @MaxLength(200) title!: string;
+  @IsOptional() @IsString() @MaxLength(2_000) note?: string;
+}
+
+export class AddDocumentVersionDto {
+  @IsOptional() @IsString() @MaxLength(2_000) note?: string;
+}
+
+export class ReviewDocumentVersionDto {
+  @IsEnum(DocumentVersionStatus) status!: DocumentVersionStatus;
+  @IsOptional() @IsString() @MaxLength(4_000) reviewNote?: string;
+}
+
+export class CreateGuidelineDto {
+  @IsString() @MinLength(3) @MaxLength(200) title!: string;
+  @IsString() @MinLength(10) @MaxLength(20_000) body!: string;
+  @IsOptional() @IsEnum(Qualification) qualification?: Qualification;
+  @IsOptional() @IsBoolean() isRequired?: boolean;
+}
+
+export class UpdateGuidelineDto {
+  @IsOptional() @IsString() @MinLength(3) @MaxLength(200) title?: string;
+  @IsOptional() @IsString() @MinLength(10) @MaxLength(20_000) body?: string;
+  @IsOptional() @IsEnum(Qualification) qualification?: Qualification | null;
+  @IsOptional() @IsBoolean() isRequired?: boolean;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+export class CheckSimilarityDto {
+  @IsString() @MinLength(5) @MaxLength(500) title!: string;
+  @IsOptional() @IsString() @MaxLength(10_000) researchAim?: string;
+  @IsOptional() @IsString() @MaxLength(20_000) problemStatement?: string;
+  @IsOptional() @IsString() @MaxLength(10_000) generalObjective?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(2_000, { each: true }) specificObjectives?: string[];
+  @IsOptional() @IsUUID() excludeProjectId?: string;
+}
+
+const CURRENCIES = ["NGN", "GHS", "KES", "ZAR", "USD"];
+
+export class CreateFeeItemDto {
+  @Matches(/^[A-Za-z0-9_-]{2,32}$/) code!: string;
+  @IsString() @MinLength(2) @MaxLength(160) name!: string;
+  /** Amount in minor units (kobo, pesewas, cents). */
+  @IsInt() @Min(100) @Max(1_000_000_000) amountMinor!: number;
+  @IsIn(CURRENCIES) currency!: string;
+  @IsOptional() @IsEnum(Qualification) qualification?: Qualification;
+}
+
+export class UpdateFeeItemDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(160) name?: string;
+  @IsOptional() @IsInt() @Min(100) @Max(1_000_000_000) amountMinor?: number;
+  @IsOptional() @IsBoolean() isActive?: boolean;
+}
+
+export class IssueInvoiceDto {
+  @IsUUID() studentProfileId!: string;
+  @IsUUID() academicSessionId!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(20) @IsUUID("all", { each: true }) feeItemIds!: string[];
+  @Matches(/^\d{4}-\d{2}-\d{2}$/) dueDate!: string;
+  @IsOptional() @IsString() @MaxLength(1_000) note?: string;
+}
+
+export class InitiatePaymentDto {
+  @IsOptional() @IsInt() @Min(1) @Max(2_000_000_000) amountMinor?: number;
+}
+
+export class VerifyPaymentDto {
+  @Matches(/^APM-[0-9a-f-]{36}$/) reference!: string;
+}
+
+export class RecordManualPaymentDto {
+  @IsInt() @Min(1) @Max(2_000_000_000) amountMinor!: number;
+  @Matches(/^[A-Za-z0-9_-]{4,60}$/) reference!: string;
+  @IsString() @MinLength(5) @MaxLength(1_000) note!: string;
 }

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Inject, Injectable, ConflictException, ForbiddenException, NotFoundException, BadRequestException } from "@nestjs/common";
 import { InstitutionStatus, Prisma, Qualification, Role, SubscriptionStatus, type PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
-import type { AssignSubscriptionDto, CreateAcademicSessionDto, CreateDepartmentDto, CreateFacultyDto, CreateInstitutionDto, CreatePlanDto, CreateProgrammeDto, LinkInstitutionAdminDto, UpdateInstitutionSettingsDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
+import type { AssignSubscriptionDto, CreateAcademicSessionDto, CreateDepartmentDto, CreateFacultyDto, CreateInstitutionDto, CreatePlanDto, CreateProgrammeDto, InviteInstitutionMemberDto, LinkInstitutionAdminDto, UpdateInstitutionSettingsDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
 
 @Injectable()
 export class InstitutionManagementService {
@@ -88,32 +88,42 @@ export class InstitutionManagementService {
   }
 
   async inviteOrAssignInstitutionAdmin(institutionId: string, invitedByUserId: string, dto: LinkInstitutionAdminDto) {
+    return this.inviteOrAssignRole(institutionId, invitedByUserId, dto.email, Role.INSTITUTION_ADMIN);
+  }
+
+  async inviteInstitutionMember(institutionId: string, invitedByUserId: string, dto: InviteInstitutionMemberDto) {
+    const inviteableRoles: Role[] = [Role.INSTITUTION_ADMIN, Role.FACULTY_ADMIN, Role.HEAD_OF_DEPARTMENT, Role.PROGRAMME_COORDINATOR, Role.POSTGRADUATE_COORDINATOR, Role.PRINCIPAL_SUPERVISOR, Role.CO_SUPERVISOR, Role.STUDENT, Role.INTERNAL_ASSESSOR, Role.EXTERNAL_EXAMINER];
+    if (!inviteableRoles.includes(dto.role)) throw new BadRequestException("That role cannot be assigned through an institution invitation.");
+    return this.inviteOrAssignRole(institutionId, invitedByUserId, dto.email, dto.role);
+  }
+
+  private async inviteOrAssignRole(institutionId: string, invitedByUserId: string, email: string, role: Role) {
     const [institution, user] = await Promise.all([
       this.db.institution.findUnique({ where: { id: institutionId }, select: { id: true, name: true, status: true } }),
-      this.db.user.findUnique({ where: { email: dto.email.trim().toLowerCase() }, select: { id: true, email: true, fullName: true, status: true } })
+      this.db.user.findUnique({ where: { email: email.trim().toLowerCase() }, select: { id: true, email: true, fullName: true, status: true } })
     ]);
     if (!institution) throw new NotFoundException("Institution not found.");
-    if (institution.status !== InstitutionStatus.ACTIVE) throw new BadRequestException("Activate the institution before inviting its administrator.");
+    if (institution.status !== InstitutionStatus.ACTIVE) throw new BadRequestException("Activate the institution before inviting its members.");
     if (!user) {
       const token = randomBytes(32).toString("base64url");
       const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
       await this.db.$transaction(async (tx) => {
         await this.lockInstitution(tx, institutionId);
-        await tx.institutionInvitation.updateMany({ where: { institutionId, email: dto.email.trim().toLowerCase(), acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } }, data: { revokedAt: new Date() } });
+        await tx.institutionInvitation.updateMany({ where: { institutionId, email: email.trim().toLowerCase(), acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } }, data: { revokedAt: new Date() } });
         await this.assertCapacity(tx, institutionId, 1);
-        await tx.institutionInvitation.create({ data: { institutionId, invitedByUserId, email: dto.email.trim().toLowerCase(), tokenHash: this.tokenHash(token), expiresAt } });
+        await tx.institutionInvitation.create({ data: { institutionId, invitedByUserId, email: email.trim().toLowerCase(), role, tokenHash: this.tokenHash(token), expiresAt } });
       });
       const origin = process.env.WEB_APP_ORIGIN ?? "http://localhost:3000";
-      return { invitationUrl: `${origin}/accept-invitation?token=${encodeURIComponent(token)}`, expiresAt, email: dto.email.trim().toLowerCase() };
+      return { invitationUrl: `${origin}/accept-invitation?token=${encodeURIComponent(token)}`, expiresAt, email: email.trim().toLowerCase(), role };
     }
     if (user.status !== "ACTIVE") throw new BadRequestException("That account is not active and cannot be assigned an institution role.");
     return this.db.$transaction(async (tx) => {
       await this.lockInstitution(tx, institutionId);
-      const existing = await tx.userRole.findFirst({ where: { userId: user.id, institutionId, role: Role.INSTITUTION_ADMIN } });
+      const existing = await tx.userRole.findFirst({ where: { userId: user.id, institutionId, role } });
       if (existing) return { user, institution, alreadyAssigned: true };
       const existingMembership = await tx.userRole.findFirst({ where: { userId: user.id, institutionId }, select: { id: true } });
       if (!existingMembership) await this.assertCapacity(tx, institutionId, 1);
-      try { await tx.userRole.create({ data: { userId: user.id, institutionId, role: Role.INSTITUTION_ADMIN } }); }
+      try { await tx.userRole.create({ data: { userId: user.id, institutionId, role } }); }
       catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictException("That administrator role was assigned by another request.");
         throw error;
@@ -140,13 +150,13 @@ export class InstitutionManagementService {
         const user = existingUser
           ? existingUser
           : await tx.user.create({ data: { email: invitation.email, fullName: dto.fullName.trim(), passwordHash, status: "ACTIVE" }, select: { id: true, status: true } });
-        const existingRole = await tx.userRole.findFirst({ where: { userId: user.id, institutionId: invitation.institutionId, role: Role.INSTITUTION_ADMIN } });
+        const existingRole = await tx.userRole.findFirst({ where: { userId: user.id, institutionId: invitation.institutionId, role: invitation.role } });
         if (!existingRole) {
           const existingMembership = await tx.userRole.findFirst({ where: { userId: user.id, institutionId: invitation.institutionId }, select: { id: true } });
           if (!existingMembership) await this.assertCapacity(tx, invitation.institutionId, 1);
-          await tx.userRole.create({ data: { userId: user.id, institutionId: invitation.institutionId, role: Role.INSTITUTION_ADMIN } });
+          await tx.userRole.create({ data: { userId: user.id, institutionId: invitation.institutionId, role: invitation.role } });
         }
-        return { success: true, email: invitation.email };
+        return { success: true, email: invitation.email, role: invitation.role };
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictException("An account with this email was created while accepting the invitation. Sign in and ask the institution administrator to assign your role.");
@@ -158,7 +168,7 @@ export class InstitutionManagementService {
     const invitation = await this.db.institutionInvitation.findUnique({ where: { tokenHash: this.tokenHash(token) }, include: { institution: { select: { name: true, status: true } } } });
     if (!invitation || invitation.acceptedAt || invitation.revokedAt || invitation.expiresAt <= new Date()) throw new BadRequestException("This invitation is invalid, expired or already used.");
     if (invitation.institution.status !== InstitutionStatus.ACTIVE) throw new BadRequestException("This institution workspace is not active.");
-    return { email: invitation.email, institutionName: invitation.institution.name, expiresAt: invitation.expiresAt };
+    return { email: invitation.email, institutionName: invitation.institution.name, expiresAt: invitation.expiresAt, role: invitation.role };
   }
 
   async getInstitution(institutionId: string) {

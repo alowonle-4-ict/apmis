@@ -21,7 +21,7 @@ export async function createApp() {
   const refreshDays = Number(process.env.REFRESH_TOKEN_TTL_DAYS ?? "14");
   if (!Number.isInteger(refreshDays) || refreshDays < 1 || refreshDays > 90) throw new Error("REFRESH_TOKEN_TTL_DAYS must be between 1 and 90.");
 
-  const app = await NestFactory.create(AppModule, { bodyParser: true });
+  const app = await NestFactory.create(AppModule, { bodyParser: true, rawBody: true });
   app.setGlobalPrefix("api/v1");
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(cookieParser());

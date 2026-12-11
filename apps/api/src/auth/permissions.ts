@@ -2,21 +2,21 @@ import { SetMetadata } from "@nestjs/common";
 import type { Role } from "@prisma/client";
 
 export const PERMISSIONS_KEY = "apmis:permissions";
-export type Permission = "platform:overview" | "institutions:manage" | "institution:read" | "institution:manage" | "people:read" | "academic-structure:read" | "academic-structure:manage" | "subscriptions:manage";
+export type Permission = "platform:overview" | "institutions:manage" | "institution:read" | "institution:manage" | "people:read" | "people:manage" | "academic-structure:read" | "academic-structure:manage" | "subscriptions:manage" | "students:read" | "students:manage" | "supervisors:read" | "supervisors:manage" | "projects:read" | "projects:create" | "projects:manage" | "documents:upload" | "documents:review" | "guidelines:manage" | "fees:read" | "fees:manage";
 export const RequirePermissions = (...permissions: Permission[]) => SetMetadata(PERMISSIONS_KEY, permissions);
 
 const rolePermissions: Record<Role, Permission[]> = {
   SAAS_SUPER_ADMIN: ["platform:overview", "institutions:manage", "subscriptions:manage"],
-  INSTITUTION_ADMIN: ["institution:read", "institution:manage", "people:read", "academic-structure:read", "academic-structure:manage"],
-  FACULTY_ADMIN: ["institution:read", "people:read", "academic-structure:read"],
-  HEAD_OF_DEPARTMENT: ["institution:read", "people:read", "academic-structure:read"],
-  PROGRAMME_COORDINATOR: ["institution:read", "people:read", "academic-structure:read"],
-  POSTGRADUATE_COORDINATOR: ["institution:read", "people:read", "academic-structure:read"],
-  PRINCIPAL_SUPERVISOR: [],
-  CO_SUPERVISOR: [],
-  STUDENT: [],
-  INTERNAL_ASSESSOR: [],
-  EXTERNAL_EXAMINER: []
+  INSTITUTION_ADMIN: ["institution:read", "institution:manage", "people:read", "people:manage", "academic-structure:read", "academic-structure:manage", "students:read", "students:manage", "supervisors:read", "supervisors:manage", "projects:read", "projects:create", "projects:manage", "documents:upload", "documents:review", "guidelines:manage", "fees:read", "fees:manage"],
+  FACULTY_ADMIN: ["institution:read", "people:read", "academic-structure:read", "students:read", "supervisors:read", "projects:read", "projects:create", "projects:manage", "documents:upload", "documents:review"],
+  HEAD_OF_DEPARTMENT: ["institution:read", "people:read", "academic-structure:read", "students:read", "supervisors:read", "projects:read", "projects:create", "projects:manage", "documents:upload", "documents:review", "guidelines:manage"],
+  PROGRAMME_COORDINATOR: ["institution:read", "people:read", "academic-structure:read", "students:read", "supervisors:read", "projects:read", "projects:create", "projects:manage", "documents:upload", "documents:review", "guidelines:manage"],
+  POSTGRADUATE_COORDINATOR: ["institution:read", "people:read", "academic-structure:read", "students:read", "supervisors:read", "projects:read", "projects:create", "projects:manage", "documents:upload", "documents:review", "guidelines:manage", "fees:read", "fees:manage"],
+  PRINCIPAL_SUPERVISOR: ["projects:read", "supervisors:read", "documents:review"],
+  CO_SUPERVISOR: ["projects:read", "supervisors:read", "documents:review"],
+  STUDENT: ["projects:read", "projects:create", "students:read", "documents:upload", "fees:read"],
+  INTERNAL_ASSESSOR: ["projects:read"],
+  EXTERNAL_EXAMINER: ["projects:read"]
 };
 
 export function hasPermissions(roles: Role[], required: Permission[]): boolean {

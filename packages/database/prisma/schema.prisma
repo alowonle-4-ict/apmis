@@ -33,6 +33,43 @@ enum Qualification {
   PHD
 }
 
+enum DocumentKind {
+  PROPOSAL
+  CHAPTER
+  FULL_REPORT
+  OTHER
+}
+
+enum DocumentVersionStatus {
+  SUBMITTED
+  CHANGES_REQUESTED
+  APPROVED
+}
+
+enum InvoiceStatus {
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum PaymentProvider {
+  PAYSTACK
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum ProjectStatus {
+  DRAFT
+  REGISTERED
+  ON_HOLD
+}
+
 enum Role {
   SAAS_SUPER_ADMIN
   INSTITUTION_ADMIN
@@ -64,6 +101,18 @@ model Institution {
   programmes Programme[]
   academicSessions AcademicSession[]
   invitations InstitutionInvitation[]
+  students StudentProfile[]
+  supervisors SupervisorProfile[]
+  projects Project[]
+  projectSupervisors ProjectSupervisor[]
+  projectDocuments ProjectDocument[]
+  projectDocumentVersions ProjectDocumentVersion[]
+  guidelines ProjectGuideline[]
+  guidelineAcknowledgements ProjectGuidelineAcknowledgement[]
+  similarityChecks ProjectSimilarityCheck[]
+  feeItems FeeItem[]
+  invoices Invoice[]
+  payments Payment[]
 }
 
 model SubscriptionPlan {
@@ -106,6 +155,7 @@ model InstitutionSettings {
   academicYearStartMonth       Int         @default(9)
   timezone                     String      @default("Africa/Lagos")
   allowCrossInstitutionComparison Boolean  @default(false)
+  similarityThresholdPercent   Int         @default(40)
   createdAt                    DateTime    @default(now())
   updatedAt                    DateTime    @updatedAt
   institution                  Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
@@ -156,9 +206,11 @@ model Programme {
   updatedAt     DateTime      @updatedAt
   institution   Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
   department    Department    @relation(fields: [departmentId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  students      StudentProfile[]
 
   @@unique([institutionId, code])
   @@unique([institutionId, name])
+  @@unique([id, institutionId])
   @@index([institutionId, departmentId])
 }
 
@@ -172,8 +224,11 @@ model AcademicSession {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  students      StudentProfile[]
+  invoices      Invoice[]
 
   @@unique([institutionId, name])
+  @@unique([id, institutionId])
   @@index([institutionId, isCurrent])
 }
 
@@ -188,6 +243,18 @@ model User {
   roles        UserRole[]
   sessions     RefreshSession[]
   sentInvitations InstitutionInvitation[] @relation("InvitationIssuer")
+  studentProfiles StudentProfile[]
+  supervisorProfiles SupervisorProfile[]
+  createdProjects Project[] @relation("ProjectCreator")
+  createdDocuments ProjectDocument[] @relation("DocumentCreator")
+  uploadedDocumentVersions ProjectDocumentVersion[] @relation("DocumentUploader")
+  reviewedDocumentVersions ProjectDocumentVersion[] @relation("DocumentReviewer")
+  createdGuidelines ProjectGuideline[] @relation("GuidelineAuthor")
+  guidelineAcknowledgements ProjectGuidelineAcknowledgement[] @relation("GuidelineAcknowledger")
+  similarityChecks ProjectSimilarityCheck[] @relation("SimilarityChecker")
+  issuedInvoices Invoice[] @relation("InvoiceIssuer")
+  initiatedPayments Payment[] @relation("PaymentInitiator")
+  verifiedPayments Payment[] @relation("PaymentVerifier")
 
   @@index([status])
 }
@@ -225,6 +292,7 @@ model InstitutionInvitation {
   institutionId   String      @db.Uuid
   invitedByUserId String      @db.Uuid
   email           String
+  role            Role        @default(INSTITUTION_ADMIN)
   tokenHash       String      @unique
   expiresAt       DateTime
   acceptedAt      DateTime?
@@ -235,4 +303,279 @@ model InstitutionInvitation {
 
   @@index([institutionId, email, acceptedAt])
   @@index([expiresAt, acceptedAt])
+}
+
+model StudentProfile {
+  id                    String        @id @default(uuid()) @db.Uuid
+  institutionId         String        @db.Uuid
+  userId                String        @db.Uuid
+  programmeId           String        @db.Uuid
+  academicSessionId     String        @db.Uuid
+  matriculationNumber   String        @db.VarChar(80)
+  phoneNumber           String?       @db.VarChar(32)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  institution           Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  programme             Programme     @relation(fields: [programmeId, institutionId], references: [id, institutionId], onDelete: Restrict)
+  academicSession       AcademicSession @relation(fields: [academicSessionId, institutionId], references: [id, institutionId], onDelete: Restrict)
+  projects              Project[]
+  invoices              Invoice[]
+
+  @@unique([institutionId, matriculationNumber])
+  @@unique([institutionId, userId])
+  @@unique([id, institutionId])
+  @@index([institutionId, programmeId, academicSessionId])
+}
+
+model SupervisorProfile {
+  id              String       @id @default(uuid()) @db.Uuid
+  institutionId   String       @db.Uuid
+  userId          String       @db.Uuid
+  employeeNumber  String?      @db.VarChar(80)
+  jobTitle        String?      @db.VarChar(120)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  institution     Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectAssignments ProjectSupervisor[]
+
+  @@unique([institutionId, userId])
+  @@unique([institutionId, employeeNumber])
+  @@unique([id, institutionId])
+  @@index([institutionId, jobTitle])
+}
+
+model Project {
+  id                 String         @id @default(uuid()) @db.Uuid
+  institutionId      String         @db.Uuid
+  studentProfileId   String         @db.Uuid
+  createdByUserId    String         @db.Uuid
+  reference          String         @db.VarChar(40)
+  title              String         @db.VarChar(500)
+  researchAim        String         @db.Text
+  problemStatement   String         @db.Text
+  generalObjective  String         @db.Text
+  specificObjectives String[]       @default([])
+  researchQuestions  String[]       @default([])
+  abstract           String?        @db.Text
+  researchScope      String?        @db.Text
+  methodology        String?        @db.Text
+  status             ProjectStatus  @default(DRAFT)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  institution        Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  student            StudentProfile @relation(fields: [studentProfileId, institutionId], references: [id, institutionId], onDelete: Restrict)
+  createdBy          User           @relation("ProjectCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  supervisors        ProjectSupervisor[]
+  documents          ProjectDocument[]
+  guidelineAcknowledgements ProjectGuidelineAcknowledgement[]
+  similarityChecks   ProjectSimilarityCheck[]
+
+  @@unique([institutionId, reference])
+  @@unique([id, institutionId])
+  @@index([institutionId, status, createdAt])
+  @@index([institutionId, studentProfileId])
+}
+
+model ProjectSupervisor {
+  id                 String           @id @default(uuid()) @db.Uuid
+  institutionId      String           @db.Uuid
+  projectId          String           @db.Uuid
+  supervisorProfileId String          @db.Uuid
+  isPrincipal        Boolean          @default(false)
+  isActive           Boolean          @default(true)
+  assignedAt         DateTime         @default(now())
+  endedAt            DateTime?
+  institution        Institution      @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  project            Project          @relation(fields: [projectId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  supervisorProfile SupervisorProfile @relation(fields: [supervisorProfileId, institutionId], references: [id, institutionId], onDelete: Restrict)
+
+  @@unique([projectId, supervisorProfileId])
+  @@index([institutionId, supervisorProfileId, isActive])
+  @@index([institutionId, projectId, isActive])
+}
+
+model ProjectDocument {
+  id              String        @id @default(uuid()) @db.Uuid
+  institutionId   String        @db.Uuid
+  projectId       String        @db.Uuid
+  kind            DocumentKind
+  title           String        @db.VarChar(200)
+  createdByUserId String        @db.Uuid
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  institution     Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  project         Project       @relation(fields: [projectId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  createdBy       User          @relation("DocumentCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  versions        ProjectDocumentVersion[]
+
+  @@unique([projectId, kind, title])
+  @@unique([id, institutionId])
+  @@index([institutionId, projectId])
+}
+
+model ProjectDocumentVersion {
+  id               String                @id @default(uuid()) @db.Uuid
+  institutionId    String                @db.Uuid
+  documentId       String                @db.Uuid
+  versionNumber    Int
+  storageKey       String                @unique @db.VarChar(300)
+  fileName         String                @db.VarChar(255)
+  contentType      String                @db.VarChar(120)
+  sizeBytes        Int
+  sha256           String                @db.Char(64)
+  note             String?               @db.VarChar(2000)
+  status           DocumentVersionStatus @default(SUBMITTED)
+  uploadedByUserId String                @db.Uuid
+  reviewedByUserId String?               @db.Uuid
+  reviewNote       String?               @db.VarChar(4000)
+  reviewedAt       DateTime?
+  createdAt        DateTime              @default(now())
+  institution      Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  document         ProjectDocument       @relation(fields: [documentId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  uploadedBy       User                  @relation("DocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy       User?                 @relation("DocumentReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([documentId, versionNumber])
+  @@index([institutionId, documentId, createdAt])
+}
+
+model ProjectGuideline {
+  id              String         @id @default(uuid()) @db.Uuid
+  institutionId   String         @db.Uuid
+  title           String         @db.VarChar(200)
+  body            String         @db.Text
+  qualification   Qualification?
+  isRequired      Boolean        @default(true)
+  isActive        Boolean        @default(true)
+  createdByUserId String         @db.Uuid
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  institution     Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  createdBy       User           @relation("GuidelineAuthor", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  acknowledgements ProjectGuidelineAcknowledgement[]
+
+  @@unique([id, institutionId])
+  @@index([institutionId, isActive, qualification])
+}
+
+model ProjectGuidelineAcknowledgement {
+  id                   String           @id @default(uuid()) @db.Uuid
+  institutionId        String           @db.Uuid
+  projectId            String           @db.Uuid
+  guidelineId          String           @db.Uuid
+  acknowledgedByUserId String           @db.Uuid
+  acknowledgedAt       DateTime         @default(now())
+  institution          Institution      @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  project              Project          @relation(fields: [projectId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  guideline            ProjectGuideline @relation(fields: [guidelineId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  acknowledgedBy       User             @relation("GuidelineAcknowledger", fields: [acknowledgedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, guidelineId])
+  @@index([institutionId, guidelineId])
+}
+
+model ProjectSimilarityCheck {
+  id              String      @id @default(uuid()) @db.Uuid
+  institutionId   String      @db.Uuid
+  projectId       String      @db.Uuid
+  checkedByUserId String      @db.Uuid
+  topScore        Float
+  thresholdPercent Int
+  candidateCount  Int
+  matches         Json
+  overrideReason  String?     @db.VarChar(2000)
+  createdAt       DateTime    @default(now())
+  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  project         Project     @relation(fields: [projectId, institutionId], references: [id, institutionId], onDelete: Cascade)
+  checkedBy       User        @relation("SimilarityChecker", fields: [checkedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([institutionId, projectId, createdAt])
+}
+
+model FeeItem {
+  id            String         @id @default(uuid()) @db.Uuid
+  institutionId String         @db.Uuid
+  code          String         @db.VarChar(32)
+  name          String         @db.VarChar(160)
+  amountMinor   Int
+  currency      String         @db.Char(3)
+  qualification Qualification?
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  institution   Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  lines         InvoiceLine[]
+
+  @@unique([institutionId, code])
+  @@unique([id, institutionId])
+  @@index([institutionId, isActive])
+}
+
+model Invoice {
+  id                String          @id @default(uuid()) @db.Uuid
+  institutionId     String          @db.Uuid
+  studentProfileId  String          @db.Uuid
+  academicSessionId String          @db.Uuid
+  number            String          @db.VarChar(40)
+  currency          String          @db.Char(3)
+  totalMinor        Int
+  paidMinor         Int             @default(0)
+  status            InvoiceStatus   @default(ISSUED)
+  dueDate           DateTime        @db.Date
+  note              String?         @db.VarChar(1000)
+  issuedByUserId    String          @db.Uuid
+  cancelledAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  institution       Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  student           StudentProfile  @relation(fields: [studentProfileId, institutionId], references: [id, institutionId], onDelete: Restrict)
+  academicSession   AcademicSession @relation(fields: [academicSessionId, institutionId], references: [id, institutionId], onDelete: Restrict)
+  issuedBy          User            @relation("InvoiceIssuer", fields: [issuedByUserId], references: [id], onDelete: Restrict)
+  lines             InvoiceLine[]
+  payments          Payment[]
+
+  @@unique([institutionId, number])
+  @@unique([id, institutionId])
+  @@index([institutionId, status, dueDate])
+  @@index([institutionId, studentProfileId])
+}
+
+model InvoiceLine {
+  id          String   @id @default(uuid()) @db.Uuid
+  invoiceId   String   @db.Uuid
+  feeItemId   String?  @db.Uuid
+  description String   @db.VarChar(200)
+  amountMinor Int
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  feeItem     FeeItem? @relation(fields: [feeItemId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id                String          @id @default(uuid()) @db.Uuid
+  institutionId     String          @db.Uuid
+  invoiceId         String          @db.Uuid
+  provider          PaymentProvider
+  reference         String          @unique @db.VarChar(100)
+  amountMinor       Int
+  currency          String          @db.Char(3)
+  status            PaymentStatus   @default(PENDING)
+  initiatedByUserId String          @db.Uuid
+  verifiedByUserId  String?         @db.Uuid
+  verifiedAt        DateTime?
+  providerChannel   String?         @db.VarChar(40)
+  failureReason     String?         @db.VarChar(500)
+  note              String?         @db.VarChar(1000)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  institution       Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  invoice           Invoice         @relation(fields: [invoiceId, institutionId], references: [id, institutionId], onDelete: Restrict)
+  initiatedBy       User            @relation("PaymentInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
+  verifiedBy        User?           @relation("PaymentVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, invoiceId, status])
+  @@index([status, createdAt])
 }

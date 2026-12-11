@@ -13,8 +13,15 @@ export type CurrentUser = {
   roles: UserRole[];
 };
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly body: unknown) { super(message); this.name = "ApiError"; }
+  /** Machine-readable error code sent by the API, if any. */
+  get code(): string | undefined { return typeof this.body === "object" && this.body !== null && "code" in this.body ? String(this.body.code) : undefined; }
+}
+
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const request = () => fetch(`${API_URL}${path}`, { ...init, credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json", ...init.headers } });
+  const isForm = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const request = () => fetch(`${API_URL}${path}`, { ...init, credentials: "include", cache: "no-store", headers: isForm ? init.headers : { "Content-Type": "application/json", ...init.headers } });
   let response = await request();
   if (response.status === 401 && !path.startsWith("/auth/")) {
     const refreshed = await fetch(`${API_URL}/auth/refresh`, { method: "POST", credentials: "include", cache: "no-store" });
@@ -25,9 +32,14 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     const message = typeof body === "object" && body !== null && "message" in body
       ? Array.isArray(body.message) ? body.message.join(" ") : String(body.message)
       : "The request could not be completed.";
-    throw new Error(message);
+    throw new ApiError(message, response.status, body);
   }
   return response.json() as Promise<T>;
+}
+
+/** Multipart upload; the browser sets the multipart boundary header itself. */
+export function apiUpload<T>(path: string, body: FormData): Promise<T> {
+  return apiRequest<T>(path, { method: "POST", body });
 }
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
