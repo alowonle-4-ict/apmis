@@ -2,8 +2,8 @@
 .lp {
   --ink: #0d0d12;
   --ink-2: #3b3a48;
-  --muted: #7d7690;
-  --field-line: #e6d8ee;
+  --muted: #7d7568;
+  --field-line: #e4dccd;
   --violet: #8b7cf6;
   --violet-ring: rgba(139, 124, 246, .22);
   --danger: #c2334d;
@@ -16,18 +16,17 @@
   color: var(--ink);
   font-family: var(--lp-body), system-ui, sans-serif;
   background:
-    radial-gradient(60% 50% at 50% 0%, #fde3f0 0%, transparent 70%),
-    radial-gradient(55% 60% at 0% 100%, #dccff8 0%, transparent 70%),
-    radial-gradient(50% 55% at 100% 85%, #f8d7ea 0%, transparent 70%),
-    radial-gradient(45% 40% at 100% 0%, #feeee4 0%, transparent 70%),
-    linear-gradient(180deg, #fbeef5 0%, #f4dbef 55%, #ead8f6 100%);
+    radial-gradient(60% 50% at 50% 0%, #faf6ee 0%, transparent 70%),
+    radial-gradient(55% 60% at 0% 100%, #ebe2d0 0%, transparent 70%),
+    radial-gradient(50% 55% at 100% 85%, #efe6d6 0%, transparent 70%),
+    linear-gradient(180deg, #f7f2e8 0%, #f4efe4 55%, #ece4d4 100%);
 }
 
 /* fine lines radiating from just behind the card */
 .lp-rays {
   position: absolute; inset: -20%;
   pointer-events: none;
-  background: repeating-conic-gradient(from 0deg at 50% 46%, rgba(182, 140, 190, .28) 0deg .18deg, transparent .18deg 15deg);
+  background: repeating-conic-gradient(from 0deg at 50% 46%, rgba(150, 125, 90, .22) 0deg .18deg, transparent .18deg 15deg);
   -webkit-mask-image: radial-gradient(circle at 50% 46%, transparent 0 17%, #000 32%, transparent 78%);
           mask-image: radial-gradient(circle at 50% 46%, transparent 0 17%, #000 32%, transparent 78%);
 }
@@ -35,7 +34,7 @@
 .lp-grid {
   position: absolute; inset: 0;
   pointer-events: none;
-  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(170, 130, 180, .12) calc(10% - 1px) 10%);
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(150, 125, 90, .1) calc(10% - 1px) 10%);
   -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%);
           mask-image: linear-gradient(180deg, #000, transparent 85%);
 }
@@ -68,9 +67,9 @@
 .lp-card {
   width: 100%;
   padding: clamp(26px, 5vw, 46px) clamp(20px, 6vw, 58px) clamp(24px, 4vw, 38px);
-  background: linear-gradient(180deg, rgba(255, 236, 246, .62), rgba(246, 222, 244, .5));
-  border: 1px solid rgba(214, 178, 214, .55);
-  box-shadow: 0 30px 80px -40px rgba(120, 60, 130, .35);
+  background: linear-gradient(180deg, rgba(255, 252, 245, .7), rgba(246, 239, 226, .6));
+  border: 1px solid rgba(190, 170, 135, .45);
+  box-shadow: 0 30px 80px -40px rgba(90, 70, 40, .3);
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 
@@ -89,8 +88,8 @@
   box-shadow: 0 1px 2px rgba(80, 40, 90, .05);
   transition: border-color .15s, box-shadow .15s;
 }
-.lp-field input::placeholder { color: #b9b2c4; }
-.lp-field input:hover { border-color: #d8c3e6; }
+.lp-field input::placeholder { color: #b8b0a2; }
+.lp-field input:hover { border-color: #d3c6ae; }
 .lp-field input:focus { border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-ring); }
 .lp-field input[aria-invalid="true"] { border-color: #e39aaa; }
 .lp-field-error { font-size: 13px; color: var(--danger); padding-left: 4px; }
@@ -100,9 +99,9 @@
 .lp-reveal {
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
   width: 38px; height: 38px; display: grid; place-items: center;
-  border: 0; border-radius: 10px; background: transparent; color: #9a92a8; cursor: pointer;
+  border: 0; border-radius: 10px; background: transparent; color: #9a9183; cursor: pointer;
 }
-.lp-reveal:hover { background: #f6eff9; color: var(--ink-2); }
+.lp-reveal:hover { background: #f4efe4; color: var(--ink-2); }
 .lp-reveal:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px; }
 
 .lp-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: -2px 2px 0; }
@@ -133,7 +132,7 @@
 .lp-primary:disabled { opacity: .7; cursor: wait; transform: none; }
 
 .lp-or { display: flex; align-items: center; gap: 30px; margin: 26px 34px; color: var(--muted); font-size: 15px; }
-.lp-or::before, .lp-or::after { content: ""; flex: 1; height: 1px; background: rgba(150, 120, 160, .35); }
+.lp-or::before, .lp-or::after { content: ""; flex: 1; height: 1px; background: rgba(150, 125, 90, .3); }
 
 .lp-google {
   width: 100%; height: 54px;
@@ -143,11 +142,11 @@
   box-shadow: 0 1px 2px rgba(80, 40, 90, .06);
   transition: border-color .15s, box-shadow .15s, transform .15s;
 }
-.lp-google:hover { border-color: #d8c3e6; box-shadow: 0 8px 18px -10px rgba(80, 40, 90, .3); transform: translateY(-1px); }
+.lp-google:hover { border-color: #d3c6ae; box-shadow: 0 8px 18px -10px rgba(80, 40, 90, .3); transform: translateY(-1px); }
 .lp-google:disabled { cursor: default; transform: none; opacity: .75; }
 .lp-note { margin: 14px 4px 0; text-align: center; font-size: 13px; line-height: 1.5; color: var(--muted); }
 
-.lp-foot { margin: 22px 0 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #a497b3; text-align: center; }
+.lp-foot { margin: 22px 0 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #a5998a; text-align: center; }
 
 @keyframes lp-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .lp *, .lp *::before, .lp *::after { animation: none !important; transition: none !important; } }
