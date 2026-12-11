@@ -36,12 +36,14 @@ function Convert-SecureToPlain([Security.SecureString]$secure) {
 Write-Host "Create the first APMIS administrator on $ApiBase" -ForegroundColor Cyan
 $institutionName = Read-Required "Institution name (e.g. Example University)" '^.{2,160}$' "Use 2 to 160 characters."
 $suggestedSlug = (($institutionName.ToLower() -replace '[^a-z0-9]+', '-').Trim('-'))
-$slugInput = (Read-Host "Institution short name for links [$suggestedSlug]").Trim()
+$slugInput = (Read-Host "Institution short name for links [$suggestedSlug]").Trim().ToLower()
 if (-not $slugInput) { $slugInput = $suggestedSlug }
-while ($slugInput -notmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or $slugInput.Length -gt 70) {
-  Write-Host "  Use lowercase letters, numbers and single hyphens (max 70)." -ForegroundColor Yellow
-  $slugInput = (Read-Host "Institution short name for links").Trim()
+# -cmatch: PowerShell's -match ignores case, but the API only accepts lowercase.
+while ($slugInput -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or $slugInput.Length -gt 70) {
+  Write-Host "  Use letters, numbers and single hyphens, e.g. futa or example-university (max 70)." -ForegroundColor Yellow
+  $slugInput = (Read-Host "Institution short name for links").Trim().ToLower()
 }
+Write-Host "  Short name: $slugInput"
 $fullName = Read-Required "Your full name" '^.{2,120}$' "Use 2 to 120 characters."
 $email = Read-Required "Your sign-in email" '^[^@\s]+@[^@\s]+\.[^@\s]+$' "Enter a valid email address."
 
