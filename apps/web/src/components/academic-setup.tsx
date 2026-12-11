@@ -27,7 +27,11 @@ export function AcademicSetup() {
   const load = useCallback(async (id: string) => {
     const result = await apiRequest<Structure>(`/institutions/${id}/structure`);
     setStructure(result);
-    if (result.settings) setSettings(result.settings);
+    // Keep only the editable fields: the API rejects id, institutionId and timestamps on update.
+    if (result.settings) {
+      const { academicYearStartMonth, timezone, allowCrossInstitutionComparison, similarityThresholdPercent } = result.settings;
+      setSettings({ academicYearStartMonth, timezone, allowCrossInstitutionComparison, similarityThresholdPercent });
+    }
   }, []);
 
   useEffect(() => {
