@@ -3,7 +3,7 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { AccessTokenGuard } from "./auth/access-token.guard";
 import { PermissionGuard } from "./auth/permission.guard";
 import { RequirePermissions } from "./auth/permissions";
-import { CreateAcademicSessionDto, CreateDepartmentDto, CreateFacultyDto, CreateProgrammeDto, UpdateInstitutionSettingsDto } from "./institution-management.dto";
+import { CreateAcademicSessionDto, BulkDepartmentsDto, CreateDepartmentDto, CreateFacultyDto, CreateProgrammeDto, UpdateInstitutionSettingsDto } from "./institution-management.dto";
 import { InstitutionManagementService } from "./institution-management.service";
 
 @ApiTags("institution management")
@@ -31,6 +31,11 @@ export class InstitutionManagementController {
   @RequirePermissions("academic-structure:manage")
   @ApiOperation({ summary: "Create a department under a faculty in this institution" })
   createDepartment(@Param("institutionId", ParseUUIDPipe) id: string, @Body() dto: CreateDepartmentDto) { return this.service.createDepartment(id, dto); }
+
+  @Post("departments/bulk")
+  @RequirePermissions("academic-structure:manage")
+  @ApiOperation({ summary: "Create many departments from spreadsheet rows (faculty name or code, department name, code). All rows must be valid." })
+  importDepartments(@Param("institutionId", ParseUUIDPipe) id: string, @Body() dto: BulkDepartmentsDto) { return this.service.importDepartments(id, dto); }
 
   @Post("programmes")
   @RequirePermissions("academic-structure:manage")

@@ -2,7 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { Inject, Injectable, ConflictException, ForbiddenException, NotFoundException, BadRequestException } from "@nestjs/common";
 import { InstitutionStatus, Prisma, Qualification, Role, SubscriptionStatus, type PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
-import type { AssignSubscriptionDto, CreateAcademicSessionDto, CreateDepartmentDto, CreateFacultyDto, CreateInstitutionDto, CreatePlanDto, CreateProgrammeDto, InviteInstitutionMemberDto, LinkInstitutionAdminDto, UpdateInstitutionSettingsDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
+import { planDepartmentImport } from "./department-import";
+import type { AssignSubscriptionDto, BulkDepartmentsDto, CreateAcademicSessionDto, CreateDepartmentDto, CreateFacultyDto, CreateInstitutionDto, CreatePlanDto, CreateProgrammeDto, InviteInstitutionMemberDto, LinkInstitutionAdminDto, UpdateInstitutionSettingsDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
 
 @Injectable()
 export class InstitutionManagementService {
@@ -199,6 +200,29 @@ export class InstitutionManagementService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") throw new BadRequestException("The selected faculty does not belong to this institution.");
       return this.mapUnique(error);
+    }
+  }
+
+  /** Bulk upload from a spreadsheet. All rows must be valid; rows that already exist unchanged are skipped. */
+  async importDepartments(institutionId: string, dto: BulkDepartmentsDto) {
+    await this.requireActiveInstitution(institutionId);
+    const run = async (tx: Prisma.TransactionClient) => {
+      const [faculties, departments] = await Promise.all([
+        tx.faculty.findMany({ where: { institutionId }, select: { id: true, name: true, code: true } }),
+        tx.department.findMany({ where: { institutionId }, select: { name: true, code: true, facultyId: true } })
+      ]);
+      const plan = planDepartmentImport(dto.rows, faculties, departments);
+      const summary = { toCreate: plan.create.length, alreadyExist: plan.existing.length, errors: plan.errors, preview: plan.create.slice(0, 50).map(({ row, name, code, facultyName }) => ({ row, name, code, faculty: facultyName })) };
+      if (dto.dryRun || plan.errors.length || !plan.create.length) return { ...summary, created: 0 };
+      await tx.department.createMany({ data: plan.create.map(({ facultyId, name, code }) => ({ institutionId, facultyId, name, code })) });
+      return { ...summary, created: plan.create.length };
+    };
+    try {
+      if (dto.dryRun) return await run(this.db);
+      return await this.db.$transaction(async (tx) => { await this.lockInstitution(tx, institutionId); return run(tx); });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictException("Another change added a department with the same name or code while importing. Upload the sheet again.");
+      throw error;
     }
   }
 
