@@ -22,11 +22,13 @@ import { ComplianceService } from "../compliance.service";
 import { FeesController, PaymentsController } from "../payments/fees.controller";
 import { FeesService } from "../payments/fees.service";
 import { PaystackClient } from "../payments/paystack.client";
+import { SignupController, SignupReviewController } from "../signup/signup.controller";
+import { SignupService } from "../signup/signup.service";
 
 @Module({
   imports: [JwtModule.register({ secret: process.env.JWT_ACCESS_SECRET })],
-  controllers: [AuthController, InstitutionController, AdminController, InstitutionManagementController, SaasManagementController, InstitutionInvitationController, ProjectManagementController, ProjectDocumentController, ComplianceController, AssessmentController, FeesController, PaymentsController],
-  providers: [AuthService, InstitutionManagementService, ProjectManagementService, ProjectDocumentService, ComplianceService, AssessmentService, FeesService, PaystackClient, { provide: OBJECT_STORAGE, useFactory: createObjectStorage }, AccessTokenGuard, PermissionGuard],
+  controllers: [AuthController, InstitutionController, AdminController, InstitutionManagementController, SaasManagementController, InstitutionInvitationController, ProjectManagementController, ProjectDocumentController, ComplianceController, AssessmentController, FeesController, PaymentsController, SignupController, SignupReviewController],
+  providers: [AuthService, SignupService, InstitutionManagementService, ProjectManagementService, ProjectDocumentService, ComplianceService, AssessmentService, FeesService, PaystackClient, { provide: OBJECT_STORAGE, useFactory: createObjectStorage }, AccessTokenGuard, PermissionGuard],
   exports: [AccessTokenGuard, PermissionGuard, InstitutionManagementService]
 })
 export class AuthModule {}

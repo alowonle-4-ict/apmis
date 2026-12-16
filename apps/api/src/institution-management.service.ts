@@ -248,11 +248,11 @@ export class InstitutionManagementService {
 
   private tokenHash(token: string) { return createHash("sha256").update(token).digest("hex"); }
 
-  private async lockInstitution(tx: Prisma.TransactionClient, institutionId: string) {
+  async lockInstitution(tx: Prisma.TransactionClient, institutionId: string) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${institutionId}, 0))`;
   }
 
-  private async assertCapacity(tx: Prisma.TransactionClient, institutionId: string, reservationsToAdd: number) {
+  async assertCapacity(tx: Prisma.TransactionClient, institutionId: string, reservationsToAdd: number) {
     const now = new Date();
     const subscription = await tx.institutionSubscription.findFirst({
       where: { institutionId, status: { in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIAL] }, startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },

@@ -116,6 +116,7 @@ model Institution {
   programmes Programme[]
   academicSessions AcademicSession[]
   invitations InstitutionInvitation[]
+  signupRequests SignupRequest[]
   students StudentProfile[]
   supervisors SupervisorProfile[]
   projects Project[]
@@ -261,6 +262,7 @@ model User {
   roles        UserRole[]
   sessions     RefreshSession[]
   sentInvitations InstitutionInvitation[] @relation("InvitationIssuer")
+  reviewedSignups SignupRequest[] @relation("SignupReviewer")
   studentProfiles StudentProfile[]
   supervisorProfiles SupervisorProfile[]
   createdProjects Project[] @relation("ProjectCreator")
@@ -664,4 +666,42 @@ model ProjectStageEvent {
   actor         User          @relation("ProjectStageActor", fields: [actorUserId], references: [id], onDelete: Restrict)
 
   @@index([institutionId, projectId, createdAt])
+}
+
+enum SignupKind {
+  STUDENT
+  LECTURER
+}
+
+enum SignupStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Self sign-up from a student or lecturer, waiting for an institution administrator.
+/// No account exists until the request is approved.
+model SignupRequest {
+  id                  String       @id @default(uuid()) @db.Uuid
+  institutionId       String       @db.Uuid
+  kind                SignupKind
+  email               String
+  fullName            String
+  passwordHash        String
+  phoneNumber         String?      @db.VarChar(32)
+  matriculationNumber String?      @db.VarChar(80)
+  programmeId         String?      @db.Uuid
+  academicSessionId   String?      @db.Uuid
+  employeeNumber      String?      @db.VarChar(80)
+  jobTitle            String?      @db.VarChar(120)
+  status              SignupStatus @default(PENDING)
+  reviewedByUserId    String?      @db.Uuid
+  reviewedAt          DateTime?
+  decisionNote        String?      @db.VarChar(500)
+  createdAt           DateTime     @default(now())
+  institution         Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  reviewedBy          User?        @relation("SignupReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, status, createdAt])
+  @@index([email, status])
 }
