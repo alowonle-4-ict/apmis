@@ -1,4 +1,5 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
+import { Type } from "class-transformer";
+import { ArrayMaxSize, ArrayMinSize, IsArray, ValidateNested, IsIn, IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { AssessmentKind, AssessmentRecommendation, DocumentKind, DocumentVersionStatus, InstitutionStatus, ProjectStatus, Qualification, Role } from "@prisma/client";
 
 export class CreateInstitutionDto {
@@ -66,6 +67,19 @@ export class CreateFacultyDto {
 
 export class CreateDepartmentDto extends CreateFacultyDto {
   @IsString() facultyId!: string;
+}
+
+export class BulkDepartmentRowDto {
+  @IsInt() @Min(1) @Max(100_000) row!: number;
+  @IsString() @MaxLength(160) faculty!: string;
+  @IsString() @MaxLength(200) name!: string;
+  @IsString() @MaxLength(64) code!: string;
+}
+
+export class BulkDepartmentsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => BulkDepartmentRowDto) rows!: BulkDepartmentRowDto[];
+  /** true: only check the rows and report what would happen. */
+  @IsOptional() @IsBoolean() dryRun?: boolean;
 }
 
 export class CreateProgrammeDto {
