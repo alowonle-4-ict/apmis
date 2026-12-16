@@ -3,7 +3,8 @@ import { Inject, Injectable, ConflictException, ForbiddenException, NotFoundExce
 import { InstitutionStatus, Prisma, Qualification, Role, SubscriptionStatus, type PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { planDepartmentImport } from "./department-import";
-import type { AssignSubscriptionDto, BulkDepartmentsDto, CreateAcademicSessionDto, CreateDepartmentDto, CreateFacultyDto, CreateInstitutionDto, CreatePlanDto, CreateProgrammeDto, InviteInstitutionMemberDto, LinkInstitutionAdminDto, UpdateInstitutionSettingsDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
+import { planInstitutionImport } from "./institution-import";
+import type { AssignSubscriptionDto, BulkDepartmentsDto, BulkInstitutionsDto, CreateAcademicSessionDto, CreateDepartmentDto, CreateFacultyDto, CreateInstitutionDto, CreatePlanDto, CreateProgrammeDto, InviteInstitutionMemberDto, LinkInstitutionAdminDto, UpdateInstitutionSettingsDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
 
 @Injectable()
 export class InstitutionManagementService {
@@ -57,6 +58,59 @@ export class InstitutionManagementService {
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictException("That institution slug is already in use.");
+      throw error;
+    }
+  }
+
+  /**
+   * Bulk registration from a spreadsheet (super admin). All rows must be valid; institutions that already
+   * exist with the same name and short name are skipped. Administrators get the same one-time invitation
+   * links as single registration (or the role straight away when they already have an active account).
+   */
+  async importInstitutions(invitedByUserId: string, dto: BulkInstitutionsDto) {
+    const emails = [...new Set(dto.rows.flatMap((row) => row.adminEmail?.trim() ? [row.adminEmail.trim().toLowerCase()] : []))];
+    const [plans, institutions, users] = await Promise.all([
+      this.db.subscriptionPlan.findMany({ select: { id: true, code: true, name: true, active: true } }),
+      this.db.institution.findMany({ select: { name: true, slug: true } }),
+      emails.length ? this.db.user.findMany({ where: { email: { in: emails } }, select: { id: true, email: true, status: true } }) : Promise.resolve([])
+    ]);
+    const plan = planInstitutionImport(dto.rows, plans, institutions, new Map(users.map((user) => [user.email, user.status])));
+    const summary = {
+      toCreate: plan.create.length, alreadyExist: plan.existing.length, errors: plan.errors,
+      preview: plan.create.slice(0, 50).map(({ row, name, slug, planName, status, adminEmail }) => ({ row, name, slug, plan: planName, status, adminEmail }))
+    };
+    if (dto.dryRun || plan.errors.length || !plan.create.length) return { ...summary, created: [] as Array<Record<string, unknown>> };
+
+    const userByEmail = new Map(users.map((user) => [user.email, user.id]));
+    const origin = process.env.WEB_APP_ORIGIN ?? "http://localhost:3000";
+    try {
+      const created = await this.db.$transaction(async (tx) => {
+        const results: Array<{ row: number; name: string; slug: string; status: string; adminEmail: string | null; invitationUrl: string | null; adminAssigned: boolean; invitationExpiresAt: Date | null }> = [];
+        for (const item of plan.create) {
+          const institution = await tx.institution.create({
+            data: { name: item.name, slug: item.slug, country: item.country, currency: item.currency, status: item.status, settings: { create: {} }, subscriptions: { create: { planId: item.planId, status: SubscriptionStatus.TRIAL } } },
+            select: { id: true }
+          });
+          let invitationUrl: string | null = null; let expiresAt: Date | null = null; let adminAssigned = false;
+          if (item.adminEmail) {
+            const existingUserId = userByEmail.get(item.adminEmail);
+            if (existingUserId) {
+              await tx.userRole.create({ data: { userId: existingUserId, institutionId: institution.id, role: Role.INSTITUTION_ADMIN } });
+              adminAssigned = true;
+            } else {
+              const token = randomBytes(32).toString("base64url");
+              expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
+              await tx.institutionInvitation.create({ data: { institutionId: institution.id, invitedByUserId, email: item.adminEmail, role: Role.INSTITUTION_ADMIN, tokenHash: this.tokenHash(token), expiresAt } });
+              invitationUrl = `${origin}/accept-invitation?token=${encodeURIComponent(token)}`;
+            }
+          }
+          results.push({ row: item.row, name: item.name, slug: item.slug, status: item.status, adminEmail: item.adminEmail, invitationUrl, adminAssigned, invitationExpiresAt: expiresAt });
+        }
+        return results;
+      }, { timeout: 60_000, maxWait: 10_000 });
+      return { ...summary, created };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictException("Another change registered an institution with the same short name while importing. Upload the sheet again.");
       throw error;
     }
   }
@@ -212,16 +266,25 @@ export class InstitutionManagementService {
         tx.department.findMany({ where: { institutionId }, select: { name: true, code: true, facultyId: true } })
       ]);
       const plan = planDepartmentImport(dto.rows, faculties, departments);
-      const summary = { toCreate: plan.create.length, alreadyExist: plan.existing.length, errors: plan.errors, preview: plan.create.slice(0, 50).map(({ row, name, code, facultyName }) => ({ row, name, code, faculty: facultyName })) };
-      if (dto.dryRun || plan.errors.length || !plan.create.length) return { ...summary, created: 0 };
-      await tx.department.createMany({ data: plan.create.map(({ facultyId, name, code }) => ({ institutionId, facultyId, name, code })) });
-      return { ...summary, created: plan.create.length };
+      const summary = {
+        toCreate: plan.create.length, alreadyExist: plan.existing.length, errors: plan.errors,
+        newFaculties: plan.createFaculties.map(({ name, code }) => ({ name, code })),
+        preview: plan.create.slice(0, 50).map(({ row, name, code, facultyName, newFacultyCode }) => ({ row, name, code, faculty: facultyName, newFaculty: Boolean(newFacultyCode) }))
+      };
+      if (dto.dryRun || plan.errors.length || !plan.create.length) return { ...summary, created: 0, createdFaculties: 0 };
+      const facultyIds = new Map<string, string>();
+      for (const faculty of plan.createFaculties) {
+        const created = await tx.faculty.create({ data: { institutionId, name: faculty.name, code: faculty.code }, select: { id: true } });
+        facultyIds.set(faculty.code, created.id);
+      }
+      await tx.department.createMany({ data: plan.create.map((item) => ({ institutionId, facultyId: item.facultyId ?? facultyIds.get(item.newFacultyCode!)!, name: item.name, code: item.code })) });
+      return { ...summary, created: plan.create.length, createdFaculties: plan.createFaculties.length };
     };
     try {
       if (dto.dryRun) return await run(this.db);
-      return await this.db.$transaction(async (tx) => { await this.lockInstitution(tx, institutionId); return run(tx); });
+      return await this.db.$transaction(async (tx) => { await this.lockInstitution(tx, institutionId); return run(tx); }, { timeout: 60_000, maxWait: 10_000 });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictException("Another change added a department with the same name or code while importing. Upload the sheet again.");
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ConflictException("Another change added a faculty or department with the same name or code while importing. Upload the sheet again.");
       throw error;
     }
   }

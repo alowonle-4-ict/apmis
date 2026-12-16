@@ -72,12 +72,30 @@ export class CreateDepartmentDto extends CreateFacultyDto {
 export class BulkDepartmentRowDto {
   @IsInt() @Min(1) @Max(100_000) row!: number;
   @IsString() @MaxLength(160) faculty!: string;
+  @IsOptional() @IsString() @MaxLength(64) facultyCode?: string;
   @IsString() @MaxLength(200) name!: string;
   @IsString() @MaxLength(64) code!: string;
 }
 
 export class BulkDepartmentsDto {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @ValidateNested({ each: true }) @Type(() => BulkDepartmentRowDto) rows!: BulkDepartmentRowDto[];
+  /** true: only check the rows and report what would happen. */
+  @IsOptional() @IsBoolean() dryRun?: boolean;
+}
+
+export class BulkInstitutionRowDto {
+  @IsInt() @Min(1) @Max(100_000) row!: number;
+  @IsString() @MaxLength(200) name!: string;
+  @IsOptional() @IsString() @MaxLength(100) slug?: string;
+  @IsOptional() @IsString() @MaxLength(10) country?: string;
+  @IsOptional() @IsString() @MaxLength(10) currency?: string;
+  @IsOptional() @IsString() @MaxLength(120) plan?: string;
+  @IsOptional() @IsString() @MaxLength(300) adminEmail?: string;
+  @IsOptional() @IsString() @MaxLength(20) status?: string;
+}
+
+export class BulkInstitutionsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => BulkInstitutionRowDto) rows!: BulkInstitutionRowDto[];
   /** true: only check the rows and report what would happen. */
   @IsOptional() @IsBoolean() dryRun?: boolean;
 }

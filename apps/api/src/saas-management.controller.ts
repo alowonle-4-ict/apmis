@@ -4,7 +4,7 @@ import type { AuthenticatedRequest } from "./auth/auth.types";
 import { AccessTokenGuard } from "./auth/access-token.guard";
 import { PermissionGuard } from "./auth/permission.guard";
 import { RequirePermissions } from "./auth/permissions";
-import { AssignSubscriptionDto, CreateInstitutionDto, CreatePlanDto, LinkInstitutionAdminDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
+import { AssignSubscriptionDto, BulkInstitutionsDto, CreateInstitutionDto, CreatePlanDto, LinkInstitutionAdminDto, UpdateInstitutionStatusDto, UpdatePlanDto } from "./institution-management.dto";
 import { InstitutionManagementService } from "./institution-management.service";
 
 @ApiTags("SaaS administration")
@@ -22,6 +22,11 @@ export class SaasManagementController {
   @RequirePermissions("institutions:manage")
   @ApiOperation({ summary: "Register an institution in pending activation state" })
   createInstitution(@Body() dto: CreateInstitutionDto) { return this.service.createInstitution(dto); }
+
+  @Post("institutions/bulk")
+  @RequirePermissions("institutions:manage")
+  @ApiOperation({ summary: "Register many institutions from spreadsheet rows, with trial plans and optional administrator invitations. All rows must be valid." })
+  importInstitutions(@Req() request: AuthenticatedRequest, @Body() dto: BulkInstitutionsDto) { return this.service.importInstitutions(request.user!.sub, dto); }
 
   @Patch("institutions/:institutionId/status")
   @RequirePermissions("institutions:manage")
