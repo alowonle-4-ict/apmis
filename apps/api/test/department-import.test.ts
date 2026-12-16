@@ -34,3 +34,35 @@ test("reports each bad row with its row number", () => {
   assert.match(plan.errors[4].message, /also on row 6/);
   assert.deepEqual(plan.create.map((item) => item.code), ["MUS"]);
 });
+
+test("creates a missing faculty when the row gives its name and code, once per sheet", () => {
+  const plan = planDepartmentImport([
+    row2(2, "Faculty of Engineering", "eng", "Civil Engineering", "CVE"),
+    row2(3, "faculty of engineering", "", "Mechanical Engineering", "MEE"),
+    row2(4, "", "ENG", "Electrical Engineering", "EEE"),
+    row2(5, "Faculty of Science", "SCI", "Biology", "BIO")
+  ], faculties, existing);
+  assert.deepEqual(plan.errors, []);
+  assert.deepEqual(plan.createFaculties, [{ row: 2, name: "Faculty of Engineering", code: "ENG" }]);
+  assert.deepEqual(plan.create.map((item) => item.newFacultyCode ?? item.facultyId), ["ENG", "ENG", "ENG", "f1"]);
+});
+
+test("refuses faculty clashes: code owned by another name, name reused with another code, code with no name", () => {
+  const plan = planDepartmentImport([
+    row2(2, "Faculty of Law", "SCI", "Private Law", "PVL"),
+    row2(3, "Faculty of Arts", "ARTS", "Music", "MUS"),
+    row2(4, "", "MED", "Surgery", "SUR"),
+    row2(5, "Faculty of Law", "LAW", "Public Law", "PBL"),
+    row2(6, "Faculty of Law", "LAWS", "Tax Law", "TXL")
+  ], faculties, existing);
+  assert.deepEqual(plan.errors.map((error) => error.row), [2, 3, 4, 6]);
+  assert.deepEqual(plan.createFaculties.map((faculty) => faculty.code), ["LAW"]);
+});
+
+test("does not create a new faculty when all of its departments fail", () => {
+  const plan = planDepartmentImport([row2(2, "Faculty of Law", "LAW", "Physics", "PHZ")], faculties, existing);
+  assert.equal(plan.errors.length, 1);
+  assert.deepEqual(plan.createFaculties, []);
+});
+
+function row2(n: number, faculty: string, facultyCode: string, name: string, code: string) { return { row: n, faculty, facultyCode, name, code }; }
