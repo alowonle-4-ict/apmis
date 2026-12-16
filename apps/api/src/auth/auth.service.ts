@@ -5,6 +5,7 @@ import { AccountStatus, Prisma, Role, type PrismaClient } from "@prisma/client";
 import { compare, hash } from "bcryptjs";
 import type { BootstrapDto, GoogleLoginDto, LoginDto } from "./dto";
 import { googleClientId, verifyGoogleAccessToken } from "./google";
+import { SignupService } from "../signup/signup.service";
 
 const ACCESS_COOKIE = "apmis_access";
 const REFRESH_COOKIE = "apmis_refresh";
@@ -14,7 +15,8 @@ const REFRESH_PATH = "/api/v1/auth";
 export class AuthService {
   constructor(
     @Inject("PRISMA") private readonly db: PrismaClient,
-    private readonly jwt: JwtService
+    private readonly jwt: JwtService,
+    private readonly signups: SignupService
   ) {}
 
   private accessTtlSeconds(): number {
@@ -81,6 +83,10 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const user = await this.db.user.findUnique({ where: { email: dto.email.trim().toLowerCase() }, include: { roles: { select: { id: true } } } });
+    if (!user) {
+      const signupStatus = await this.signups.statusForLogin(dto.email, dto.password);
+      if (signupStatus) throw new UnauthorizedException(signupStatus);
+    }
     if (!user || user.status !== AccountStatus.ACTIVE || user.roles.length === 0 || !(await compare(dto.password, user.passwordHash))) throw new UnauthorizedException("Email or password is incorrect.");
     const tokens = await this.newSession(user.id);
     return { user: await this.publicUser(user.id), ...tokens };

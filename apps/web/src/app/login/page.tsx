@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Inter, Inter_Tight } from "next/font/google";
 import { LoginForm } from "@/components/login-form";
 import "./login.css";
@@ -18,6 +19,7 @@ export default function LoginPage() {
         <h1 className="lp-title">Welcome back!</h1>
         <p className="lp-sub">Sign in to your institution&apos;s project workspace.</p>
         <LoginForm />
+        <p className="lp-switch">New to APMIS? <Link href="/signup">Create a student or lecturer account</Link></p>
         <p className="lp-foot">Academic Project Management &amp; Intelligence System</p>
       </div>
     </main>
